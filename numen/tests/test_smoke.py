@@ -327,6 +327,28 @@ run run_demo();
     print("  ✓ test_self_host_lexer_proof")
 
 
+def test_sensor_primitives_smoke() -> None:
+    """v1.2 · clipboard_now/hypr_active_window/fs_watch_snapshot don't crash."""
+    from numen.interp.prims import PRIMITIVES
+
+    clip = PRIMITIVES["clipboard_now"].impl()
+    assert clip is not None, "clipboard_now returned None"
+    win = PRIMITIVES["hypr_active_window"].impl()
+    assert win is not None, "hypr_active_window returned None"
+    snap = PRIMITIVES["fs_watch_snapshot"].impl("/tmp")
+    assert isinstance(snap, list), f"fs_watch_snapshot returned non-list: {snap!r}"
+    print("  ✓ test_sensor_primitives_smoke")
+
+
+def test_sensor_demo_runs() -> None:
+    """v1.2 · sensor_demo.numen runs end-to-end · reports window class + clip + /tmp count."""
+    code, out, err = _run(EXAMPLES / "sensor_demo.numen")
+    assert code == 0, f"exit {code}: stderr={err}"
+    assert "operator is in" in out, f"window description missing: {out!r}"
+    assert "/tmp file count:" in out, f"fs_watch_snapshot output missing: {out!r}"
+    print("  ✓ test_sensor_demo_runs")
+
+
 def test_lsp_publishes_diagnostics() -> None:
     """v1.1 · LSP server returns publishDiagnostics for a broken document."""
     import json as _json
@@ -606,6 +628,8 @@ def main() -> int:
         test_string_primitives_substr_char_at,
         test_self_host_lexer_proof,
         test_lsp_publishes_diagnostics,
+        test_sensor_primitives_smoke,
+        test_sensor_demo_runs,
     ]
     failed = 0
     for t in tests:

@@ -156,6 +156,163 @@ def _prim_list_length(lst: Any) -> int:
     return len(lst)
 
 
+# v1.2 sensor + voice primitives ────────────────────────────────────
+
+
+def _prim_clipboard_now() -> str | Refused:
+    """Read the current clipboard contents · Wayland (wl-paste) or X11 (xclip)."""
+    import shutil as _shutil
+    import subprocess as _sub
+
+    for cmd in (
+        ["wl-paste", "--no-newline"],
+        ["xclip", "-selection", "clipboard", "-o"],
+    ):
+        bin_name = cmd[0]
+        if _shutil.which(bin_name) is None:
+            continue
+        try:
+            r = _sub.run(cmd, capture_output=True, timeout=2)
+            if r.returncode == 0:
+                return r.stdout.decode("utf-8", errors="replace")
+        except (_sub.SubprocessError, OSError) as e:
+            return _refused("clipboard.read", f"{bin_name} failed: {e}")
+    return _refused(
+        "clipboard.read", "neither wl-paste nor xclip available · install one"
+    )
+
+
+def _prim_hypr_active_window() -> Any:
+    """Return the active Hyprland window's class+title via hyprctl IPC."""
+    import json as _json
+    import shutil as _shutil
+    import subprocess as _sub
+
+    if _shutil.which("hyprctl") is None:
+        return _refused(
+            "hypr.active_window", "hyprctl not on PATH (Hyprland not running?)"
+        )
+    try:
+        r = _sub.run(["hyprctl", "activewindow", "-j"], capture_output=True, timeout=2)
+        if r.returncode != 0:
+            return _refused("hypr.active_window", f"hyprctl exit {r.returncode}")
+        data = _json.loads(r.stdout)
+        # Return a compact dict-as-Constructor for pattern matching.
+        from .runtime import Constructor
+
+        return Constructor(
+            name="Window",
+            fields=(
+                str(data.get("class", "")),
+                str(data.get("title", "")),
+                str(data.get("address", "")),
+            ),
+        )
+    except (_sub.SubprocessError, OSError, _json.JSONDecodeError) as e:
+        return _refused("hypr.active_window", f"hyprctl/parse failed: {e}")
+
+
+def _prim_fs_watch_snapshot(path: Any) -> Any:
+    """Return a list of (filename, mtime) tuples for files in `path`.
+
+    Snapshot-based rather than streaming — numen primitives are synchronous
+    and the dream-cycle pattern is poll-then-diff anyway. Use this with a
+    prior snapshot to compute change deltas.
+    """
+    p = Path(str(path)).expanduser()
+    if not p.exists() or not p.is_dir():
+        return _refused("fs.watch", f"not a directory: {p}")
+    out: list = []
+    try:
+        for entry in p.iterdir():
+            try:
+                st = entry.stat()
+                out.append([entry.name, int(st.st_mtime)])
+            except OSError:
+                continue
+        out.sort()
+        return out
+    except OSError as e:
+        return _refused("fs.watch", f"scan failed: {e}")
+
+
+def _prim_whisper_listen(seconds: Any = 5) -> str | Refused:
+    """Record audio for N seconds via parec, transcribe via whisper.
+
+    Returns the transcribed text or Refused. Uses the local Whisper installation
+    (verified at ~/ENTER/bin/whisper in the v1.2 toolchain audit). Audio is
+    written to a temp wav file then transcribed; both files are cleaned up.
+
+    NOTE: this primitive blocks for at least `seconds` seconds. Whisper
+    transcription adds another 2-10s depending on model size.
+    """
+    import os as _os
+    import shutil as _shutil
+    import subprocess as _sub
+    import tempfile as _tmp
+
+    if _shutil.which("parec") is None:
+        return _refused("voice.in", "parec not available (PulseAudio/PipeWire needed)")
+    if _shutil.which("whisper") is None:
+        return _refused("voice.in", "whisper CLI not on PATH")
+    try:
+        n_secs = max(1, int(seconds))
+    except (TypeError, ValueError):
+        n_secs = 5
+
+    tmp_dir = Path(_tmp.mkdtemp(prefix="numen-voice-"))
+    try:
+        wav_path = tmp_dir / "in.wav"
+        # parec → wav · 16 kHz mono signed-16 (Whisper-friendly)
+        rec = _sub.run(
+            [
+                "parec",
+                "--format=s16le",
+                "--rate=16000",
+                "--channels=1",
+                "--file-format=wav",
+                str(wav_path),
+            ],
+            timeout=n_secs + 2,
+            capture_output=True,
+        )
+        # parec returns 137/143 (SIGKILL/SIGTERM) on timeout — we expect that
+        if not wav_path.exists() or wav_path.stat().st_size < 1000:
+            return _refused("voice.in", "audio capture produced no usable data")
+        # whisper transcribe — base.en model is fast and adequate for short clips
+        wh = _sub.run(
+            [
+                "whisper",
+                str(wav_path),
+                "--model",
+                "base.en",
+                "--output_format",
+                "txt",
+                "--output_dir",
+                str(tmp_dir),
+                "--language",
+                "en",
+                "--fp16",
+                "False",
+            ],
+            timeout=120,
+            capture_output=True,
+        )
+        txt_path = tmp_dir / "in.txt"
+        if txt_path.exists():
+            return txt_path.read_text(encoding="utf-8").strip()
+        return _refused(
+            "voice.in", f"whisper produced no txt · stderr: {wh.stderr.decode()[:200]}"
+        )
+    except (_sub.TimeoutExpired, OSError) as e:
+        return _refused("voice.in", f"voice.listen failed: {e}")
+    finally:
+        try:
+            _shutil.rmtree(tmp_dir, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def _prim_at(lst: Any, i: Any) -> Any:
     try:
         if not isinstance(lst, list):
@@ -574,6 +731,29 @@ PRIMITIVES: dict[str, Primitive] = {
     "is_empty": Primitive("is_empty", _prim_is_empty, _triple()),
     "list_length": Primitive("list_length", _prim_list_length, _triple()),
     "at": Primitive("at", _prim_at, _triple()),
+    # v1.2 sensor + voice primitives. Each declares the appropriate cap; the
+    # constitution gate enforces them. voice.in budgets gpu_seconds because
+    # Whisper transcription burns GPU even though parec capture itself doesn't.
+    "clipboard_now": Primitive(
+        "clipboard_now",
+        _prim_clipboard_now,
+        _triple(caps=("fs.read",)),  # clipboard reads count as fs.read scope
+    ),
+    "hypr_active_window": Primitive(
+        "hypr_active_window",
+        _prim_hypr_active_window,
+        _triple(caps=("proc.spawn",)),  # hyprctl is a subprocess
+    ),
+    "fs_watch_snapshot": Primitive(
+        "fs_watch_snapshot",
+        _prim_fs_watch_snapshot,
+        _triple(caps=("fs.read",)),
+    ),
+    "whisper_listen": Primitive(
+        "whisper_listen",
+        _prim_whisper_listen,
+        _triple(caps=("voice.in",), budget={"gpu_seconds": 30}),
+    ),
 }
 
 # Primitives that must NOT short-circuit on Refused arguments.

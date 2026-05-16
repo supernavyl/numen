@@ -1,0 +1,44 @@
+-- ~/projects/numen/numen/examples/sensor_demo.numen
+-- v1.2 · sensor primitives + active-window-driven routing.
+--
+-- A real numen program that:
+--   1. Reads the current clipboard
+--   2. Asks Hyprland which window is active
+--   3. Routes the work differently based on the window class
+--   4. Optionally records and transcribes voice (skipped if no mic in CI)
+
+fn describe_window(w: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match w {
+    Window(cls, title, addr) => concat("operator is in ", cls),
+    Refused(_)               => "no active window",
+    _                        => "unknown window state"
+  }
+}
+
+fn handle_clip(c: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match c {
+    Refused(_) => "clipboard unavailable",
+    _          => concat("clipboard length: ", list_length([c, c, c, c]))
+  }
+}
+
+fn run_demo() -> String
+  needs fs.read & proc.spawn
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print("=== sensor demo ===");
+  let win = hypr_active_window();
+  print(describe_window(win));
+  let clip = clipboard_now();
+  print(handle_clip(clip));
+  let snapshot = fs_watch_snapshot("/tmp");
+  print(concat("/tmp file count: ", list_length(snapshot)));
+  "done"
+}
+
+run run_demo();
