@@ -327,6 +327,17 @@ run run_demo();
     print("  ✓ test_self_host_lexer_proof")
 
 
+def test_self_host_lex_in_numen() -> None:
+    """v1.3 · numen-written lexer tokenizes a small numen program.
+
+    Tokenizes `fn add x y { x + y } run add 1 2` → 13 tokens.
+    Closes (partially) the v0.7 INSANE PLAN gate."""
+    code, out, err = _run(EXAMPLES / "self_host_lex.numen")
+    assert code == 0, f"exit {code}: stderr={err}"
+    assert "tokens recognized: 13" in out, f"expected 13-token count: {out!r}"
+    print("  ✓ test_self_host_lex_in_numen")
+
+
 def test_sensor_primitives_smoke() -> None:
     """v1.2 · clipboard_now/hypr_active_window/fs_watch_snapshot don't crash."""
     from numen.interp.prims import PRIMITIVES
@@ -630,6 +641,7 @@ def main() -> int:
         test_lsp_publishes_diagnostics,
         test_sensor_primitives_smoke,
         test_sensor_demo_runs,
+        test_self_host_lex_in_numen,
     ]
     failed = 0
     for t in tests:
