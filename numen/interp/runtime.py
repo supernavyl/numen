@@ -110,6 +110,10 @@ _BUILTIN_CTORS: dict[str, int] = {
     "None": 0,  # None       · maybe-style
     "Ok": 1,  # Ok(value)
     "Err": 1,  # Err(reason)
+    # v0.6 temporal types — emitted by time primitives, pattern-matchable.
+    "Datetime": 1,  # Datetime(iso_string)
+    "Date": 1,  # Date(yyyy-mm-dd)
+    "Duration": 1,  # Duration(seconds)
 }
 
 

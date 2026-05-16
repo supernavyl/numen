@@ -72,8 +72,11 @@ def _prim_concat(a: Any, b: Any) -> str:
     return str(a) + str(b)
 
 
-def _prim_time_now() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+def _prim_time_now() -> Any:
+    """v0.6 · returns Datetime(iso) constructor, not a raw string."""
+    from .time_values import prim_time_now
+
+    return prim_time_now()
 
 
 def _prim_fs_read(path: str) -> str | Refused:
@@ -221,6 +224,31 @@ def _triple(
     )
 
 
+def _time_prims() -> dict[str, "Primitive"]:
+    """v0.6 time-typed primitives. Imported lazily to avoid circular deps."""
+    from .time_values import (
+        prim_after,
+        prim_before,
+        prim_days_ago,
+        prim_hours_ago,
+        prim_iso,
+        prim_parse_dt,
+        prim_today,
+        prim_weeks_ago,
+    )
+
+    return {
+        "today": Primitive("today", lambda: prim_today(), _triple()),
+        "days_ago": Primitive("days_ago", lambda n: prim_days_ago(n), _triple()),
+        "hours_ago": Primitive("hours_ago", lambda n: prim_hours_ago(n), _triple()),
+        "weeks_ago": Primitive("weeks_ago", lambda n: prim_weeks_ago(n), _triple()),
+        "before": Primitive("before", lambda dt, dur: prim_before(dt, dur), _triple()),
+        "after": Primitive("after", lambda dt, dur: prim_after(dt, dur), _triple()),
+        "parse_dt": Primitive("parse_dt", lambda s: prim_parse_dt(s), _triple()),
+        "iso": Primitive("iso", lambda dt: prim_iso(dt), _triple()),
+    }
+
+
 PRIMITIVES: dict[str, Primitive] = {
     "print": Primitive("print", _prim_print, _triple()),
     "len": Primitive("len", _prim_len, _triple()),
@@ -236,7 +264,12 @@ PRIMITIVES: dict[str, Primitive] = {
     ),
     "fs_exists": Primitive("fs_exists", _prim_fs_exists, _triple(caps=("fs.read",))),
     "kg_read": Primitive(
-        "kg_read", _prim_kg_read, _triple(caps=("kg.read",), budget={"gpu_seconds": 30})
+        "kg_read",
+        _prim_kg_read,
+        _triple(
+            caps=("kg.read", "llm.cloud"),
+            budget={"gpu_seconds": 30, "cloud_tokens": 2000},
+        ),
     ),
     "llm_local": Primitive(
         "llm_local",
@@ -248,6 +281,7 @@ PRIMITIVES: dict[str, Primitive] = {
         _prim_llm_cloud,
         _triple(caps=("llm.cloud",), budget={"cloud_tokens": 4000}),
     ),
+    **_time_prims(),
 }
 
 

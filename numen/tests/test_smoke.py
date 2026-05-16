@@ -239,6 +239,72 @@ def test_diagnostics_render_error() -> None:
     print("  ✓ test_diagnostics_render_error")
 
 
+def test_time_now_returns_datetime_ctor() -> None:
+    """v0.6 · time_now() returns a Datetime constructor, pattern-matchable."""
+    src = """
+fn what_kind(t: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match t {
+    Datetime(_) => "dt",
+    Date(_)     => "date",
+    Duration(_) => "dur",
+    _           => "other"
+  }
+}
+
+fn run_demo() -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print(what_kind(time_now()));
+  print(what_kind(today()));
+  print(what_kind(weeks_ago(1)));
+  "done"
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<time-types>")
+    checked = check(prog)
+    assert checked.ok, f"check failed: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0, f"exit {code}: stderr={err}"
+    assert "dt" in out and "date" in out and "dur" in out, f"missing tags in: {out!r}"
+    print("  ✓ test_time_now_returns_datetime_ctor")
+
+
+def test_time_arithmetic_before_after() -> None:
+    """Datetime ± Duration yields a Datetime."""
+    src = """
+fn run_demo() -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let now = time_now();
+  let past = before(now, weeks_ago(1));
+  let future = after(now, weeks_ago(1));
+  match past {
+    Datetime(_) => print("past ok"),
+    _ => print("past wrong")
+  };
+  match future {
+    Datetime(_) => print("future ok"),
+    _ => print("future wrong")
+  };
+  "done"
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<time-arith>")
+    checked = check(prog)
+    assert checked.ok, f"check failed: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0, f"exit {code}: stderr={err}"
+    assert "past ok" in out, f"past arithmetic wrong: {out!r}"
+    assert "future ok" in out, f"future arithmetic wrong: {out!r}"
+    print("  ✓ test_time_arithmetic_before_after")
+
+
 def test_repl_session_persists_decls() -> None:
     """Feeding a fn then calling it from a later `run` should work."""
     from numen.interp.repl import Session
@@ -317,6 +383,8 @@ def main() -> int:
         test_fmt_preserves_runnability,
         test_diagnostics_render_error,
         test_repl_session_persists_decls,
+        test_time_now_returns_datetime_ctor,
+        test_time_arithmetic_before_after,
     ]
     failed = 0
     for t in tests:
