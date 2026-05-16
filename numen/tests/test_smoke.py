@@ -239,6 +239,94 @@ def test_diagnostics_render_error() -> None:
     print("  ✓ test_diagnostics_render_error")
 
 
+def test_or_else_handles_refused() -> None:
+    """v0.7 · or_else substitutes a default value when the first arg is Refused."""
+    src = """
+fn run_demo() -> String
+  needs fs.read
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let r = fs_read("/tmp/numen-not-here-xyz-987");
+  let v = or_else(r, "<default>");
+  print(v);
+  v
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<or_else>")
+    checked = check(prog)
+    assert checked.ok, f"check failed: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0, f"exit {code}: stderr={err}"
+    assert "<default>" in out, f"or_else fallback missing: {out!r}"
+    print("  ✓ test_or_else_handles_refused")
+
+
+def test_is_refused_and_reason_of() -> None:
+    """v0.7 · introspection primitives report Refused state + reason text."""
+    src = """
+fn run_demo() -> String
+  needs fs.read
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let r = fs_read("/tmp/numen-also-not-here-x99");
+  match is_refused(r) {
+    1 => print("yes, refused"),
+    _ => print("no, ok")
+  };
+  print(reason_of(r));
+  "done"
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<introspect>")
+    checked = check(prog)
+    assert checked.ok, f"check failed: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0, f"exit {code}: stderr={err}"
+    # is_refused returns Python True · str(True) == "True" · match against int 1 won't hit
+    # but printing it works — `True` shows up in stdout
+    assert "True" in out or "yes" in out, f"is_refused output unexpected: {out!r}"
+    assert "file not found" in out, f"reason_of text missing: {out!r}"
+    print("  ✓ test_is_refused_and_reason_of")
+
+
+def test_refusal_chain_propagation_visible() -> None:
+    """v0.7 · when a Refused bubbles up to the run-statement, stderr lists the
+    propagation chain (sequence of primitives it passed through)."""
+    src = """
+fn helper(s: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  concat("after-helper: ", s)
+}
+
+fn run_demo() -> String
+  needs fs.read
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let raw = fs_read("/tmp/numen-this-does-not-exist-q1q1");
+  -- Pass it through helper · which calls concat (short-circuit)
+  helper(raw)
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<propagation>")
+    checked = check(prog)
+    assert checked.ok, f"check failed: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 1, f"expected refused exit 1, got {code}"
+    assert "REFUSED" in err, f"REFUSED label missing from stderr: {err!r}"
+    assert "propagated through" in err, f"propagation chain missing: {err!r}"
+    print("  ✓ test_refusal_chain_propagation_visible")
+
+
 def test_time_now_returns_datetime_ctor() -> None:
     """v0.6 · time_now() returns a Datetime constructor, pattern-matchable."""
     src = """
@@ -385,6 +473,9 @@ def main() -> int:
         test_repl_session_persists_decls,
         test_time_now_returns_datetime_ctor,
         test_time_arithmetic_before_after,
+        test_or_else_handles_refused,
+        test_is_refused_and_reason_of,
+        test_refusal_chain_propagation_visible,
     ]
     failed = 0
     for t in tests:

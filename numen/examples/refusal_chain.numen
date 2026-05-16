@@ -1,0 +1,52 @@
+-- ~/projects/numen/numen/examples/refusal_chain.numen
+-- v0.7 · refusal chaining + stdlib helpers (or_else, is_refused, reason_of).
+--
+-- Demonstrates:
+--   1. A primitive (fs_read on non-existent path) returns Refused
+--   2. or_else provides a fallback so the program proceeds
+--   3. is_refused / reason_of let us introspect what failed
+--   4. When we deliberately let the Refused propagate, the runtime's
+--      stderr message lists every primitive it traveled through.
+
+fn handle(maybe: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match maybe {
+    Refused(r) => concat("got refusal because: ", reason_of(maybe)),
+    Allowed(s) => concat("got value: ", s),
+    _          => concat("got bare value: ", maybe)
+  }
+}
+
+fn try_read_with_fallback(path: String) -> String
+  needs fs.read
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let raw = fs_read(path);
+  -- or_else lets us substitute a value when raw is Refused without crashing
+  let safe = or_else(raw, "<file not found · using default content>");
+  print(safe);
+  safe
+}
+
+fn run_demo() -> String
+  needs fs.read
+  costs gpu_seconds <= 20
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  -- A path that exists
+  print(try_read_with_fallback("/tmp/numen-dream-test-2026-05-16T09:08:23+0200"));
+  print("---");
+  -- A path that does not exist · refusal is gracefully handled
+  print(try_read_with_fallback("/tmp/numen-does-not-exist-xyz"));
+  print("---");
+  -- Introspection of the Refused
+  let raw = fs_read("/tmp/numen-does-not-exist-xyz");
+  print(handle(raw));
+  print(concat("rule: ", rule_of(raw)));
+  print(concat("reason: ", reason_of(raw)));
+  "done"
+}
+
+run run_demo();

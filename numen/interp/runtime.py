@@ -49,7 +49,7 @@ from .checker import (
     _convert_sig,
 )
 from .coeffects import CapSet, CoeffectTriple
-from .prims import PRIMITIVES, Primitive, Refused
+from .prims import INTROSPECTIVE_PRIMITIVES, PRIMITIVES, Primitive, Refused
 
 
 class RuntimeError_(Exception):
@@ -126,6 +126,9 @@ class Interpreter:
     active_context: CoeffectTriple = field(default_factory=CoeffectTriple.empty)
     accumulated: CoeffectTriple = field(default_factory=CoeffectTriple.empty)
     trace: list[str] = field(default_factory=list)
+    # v0.7 refusal chain · names of fns/primitives that short-circuited on a
+    # Refused argument. Newest first. Cleared between top-level RunStmts.
+    _refusal_chain: list[str] = field(default_factory=list)
 
     def run(self) -> int:
         """Run all top-level RunStmt entries. Returns process exit code."""
@@ -144,11 +147,20 @@ class Interpreter:
                 prior_ctx = self.active_context
                 self.active_context = self._top_level_context()
                 try:
+                    self._refusal_chain.clear()
                     result = self.eval_expr(d.expr, global_env)
                     if isinstance(result, Refused):
                         sys.stderr.write(
-                            f"REFUSED: rule={result.rule} reason={result.reason} caller={result.caller}\n"
+                            f"REFUSED: rule={result.rule}\n"
+                            f"  reason: {result.reason}\n"
+                            f"  caller: {result.caller}\n"
                         )
+                        if self._refusal_chain:
+                            sys.stderr.write(
+                                f"  propagated through: "
+                                + " → ".join(reversed(self._refusal_chain))
+                                + "\n"
+                            )
                         exit_code = 1
                 except RuntimeError_ as e:
                     sys.stderr.write(f"RUNTIME ERROR: {e}\n")
@@ -320,14 +332,18 @@ class Interpreter:
         env: Env,
     ) -> Any:
         # Short-circuit Refused propagation: if any argument is Refused, the
-        # primitive returns that Refused unchanged. This lets a single Refused
-        # bubble up the call chain without crashing the runtime.
-        for a in positional:
-            if isinstance(a, Refused):
-                return a
-        for v in named.values():
-            if isinstance(v, Refused):
-                return v
+        # primitive returns that Refused unchanged. EXCEPT for introspective
+        # primitives (is_refused, or_else, reason_of, rule_of) whose whole
+        # purpose is to examine Refused values.
+        if name not in INTROSPECTIVE_PRIMITIVES:
+            for a in positional:
+                if isinstance(a, Refused):
+                    self._refusal_chain.append(name)
+                    return a
+            for v in named.values():
+                if isinstance(v, Refused):
+                    self._refusal_chain.append(name)
+                    return v
         prim = PRIMITIVES[name]
         self._check_runtime_gate(callee_name=name, callee_triple=prim.triple)
         return prim.impl(*positional, **named)
@@ -340,11 +356,14 @@ class Interpreter:
         env: Env,
     ) -> Any:
         # Short-circuit Refused — same propagation policy as primitives.
+        # Appends to _refusal_chain so the final stderr message shows the path.
         for a in positional:
             if isinstance(a, Refused):
+                self._refusal_chain.append(name)
                 return a
         for v in named.values():
             if isinstance(v, Refused):
+                self._refusal_chain.append(name)
                 return v
         fn = self.checked.fn_table[name]
         if fn.body is None:

@@ -224,6 +224,50 @@ def _triple(
     )
 
 
+def _prim_is_refused(x: Any) -> bool:
+    """True iff x is a Refused (the Python dataclass) OR Constructor('Refused', ...)."""
+    from .runtime import Constructor
+
+    if isinstance(x, Refused):
+        return True
+    if isinstance(x, Constructor) and x.name == "Refused":
+        return True
+    return False
+
+
+def _prim_or_else(maybe: Any, fallback: Any) -> Any:
+    """If maybe is Refused (raw or Constructor), return fallback; else return maybe."""
+    if _prim_is_refused(maybe):
+        return fallback
+    return maybe
+
+
+def _prim_reason_of(x: Any) -> str:
+    """Extract the reason string from a Refused. Returns '' for non-Refused."""
+    from .runtime import Constructor
+
+    if isinstance(x, Refused):
+        return str(x.reason)
+    if isinstance(x, Constructor) and x.name == "Refused" and x.fields:
+        inner = x.fields[0]
+        if isinstance(inner, Refused):
+            return str(inner.reason)
+    return ""
+
+
+def _prim_rule_of(x: Any) -> str:
+    """Extract the rule string from a Refused. Returns '' for non-Refused."""
+    from .runtime import Constructor
+
+    if isinstance(x, Refused):
+        return str(x.rule)
+    if isinstance(x, Constructor) and x.name == "Refused" and x.fields:
+        inner = x.fields[0]
+        if isinstance(inner, Refused):
+            return str(inner.rule)
+    return ""
+
+
 def _time_prims() -> dict[str, "Primitive"]:
     """v0.6 time-typed primitives. Imported lazily to avoid circular deps."""
     from .time_values import (
@@ -282,7 +326,21 @@ PRIMITIVES: dict[str, Primitive] = {
         _triple(caps=("llm.cloud",), budget={"cloud_tokens": 4000}),
     ),
     **_time_prims(),
+    # v0.7 stdlib helpers · pure, no caps required. The is_refused/or_else
+    # functions DO NOT short-circuit on Refused args (they need to see them).
+    # Implemented as Primitives but bypass the Refused-propagation gate
+    # because they need to introspect Refused values directly.
+    "is_refused": Primitive("is_refused", _prim_is_refused, _triple()),
+    "or_else": Primitive("or_else", _prim_or_else, _triple()),
+    "reason_of": Primitive("reason_of", _prim_reason_of, _triple()),
+    "rule_of": Primitive("rule_of", _prim_rule_of, _triple()),
 }
+
+# Primitives that must NOT short-circuit on Refused arguments.
+# These primitives' whole purpose is to introspect Refused values.
+INTROSPECTIVE_PRIMITIVES: frozenset[str] = frozenset(
+    {"is_refused", "or_else", "reason_of", "rule_of"}
+)
 
 
 # Compatibility export for runtime.py — it imports PRIMITIVES.
