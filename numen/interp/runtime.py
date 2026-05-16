@@ -21,6 +21,7 @@ from .ast import (
     Block,
     Call,
     ConstDecl,
+    CtorDecl,
     Decl,
     Expr,
     ExprStmt,
@@ -29,11 +30,19 @@ from .ast import (
     IntLit,
     Let,
     LetStmt,
+    Match,
+    MatchArm,
+    PatCtor,
+    PatLit,
+    PatVar,
+    PatWildcard,
     Path as PathExpr,
+    Pattern,
     Program,
     RunStmt,
     Stmt,
     StringLit,
+    TypeDecl,
 )
 from .checker import (
     CheckedProgram,
@@ -73,6 +82,35 @@ class Env:
 # The single source of truth for primitives is `numen.interp.prims`. Both the
 # checker (for static coeffect subsumption) and the runtime (for dispatch +
 # runtime gate) read the same registry.
+
+
+# ─── sum-type constructors (v0.4) ───
+
+
+@dataclass(slots=True, frozen=True)
+class Constructor:
+    """A runtime value built by a user-defined sum-type constructor.
+
+    `Allowed(42)` evaluates to Constructor(name="Allowed", fields=(42,)).
+    `None`       evaluates to Constructor(name="None",    fields=()).
+    `Refused(r)` is special — see _BUILTIN_CTORS.
+    """
+
+    name: str
+    fields: tuple[Any, ...]
+
+
+# Built-in sum types — registered in every numen program automatically.
+# `Refused` is special because primitives produce it; user code wraps it in
+# `Refused(...)` for explicit construction.
+_BUILTIN_CTORS: dict[str, int] = {
+    "Allowed": 1,  # Allowed(value)
+    "Refused": 1,  # Refused(refusal_record) — accepts a Refused dataclass instance
+    "Some": 1,  # Some(value) · maybe-style
+    "None": 0,  # None       · maybe-style
+    "Ok": 1,  # Ok(value)
+    "Err": 1,  # Err(reason)
+}
 
 
 # ─── interpreter ───
@@ -130,11 +168,19 @@ class Interpreter:
         if isinstance(e, StringLit):
             return e.value
         if isinstance(e, Ident):
+            # Special: nullary constructors (built-in or user-declared)
+            arity = self._ctor_arity(e.name)
+            if arity == 0:
+                return Constructor(name=e.name, fields=())
             try:
                 return env.get(e.name)
             except RuntimeError_:
-                # Allow bare function names to resolve as callables at call site.
-                if e.name in self.checked.fn_table or e.name in PRIMITIVES:
+                # Allow bare names to resolve as callables / ctors at call site.
+                if (
+                    e.name in self.checked.fn_table
+                    or e.name in PRIMITIVES
+                    or self._ctor_arity(e.name) is not None
+                ):
                     return e.name
                 raise
         if isinstance(e, PathExpr):
@@ -147,7 +193,62 @@ class Interpreter:
             return self._eval_block(e, env)
         if isinstance(e, Call):
             return self._eval_call(e, env)
+        if isinstance(e, Match):
+            return self._eval_match(e, env)
         raise RuntimeError_(f"unsupported expression: {type(e).__name__}")
+
+    # ─── sum-type / constructor support ───
+
+    def _ctor_arity(self, name: str) -> int | None:
+        """Return the arity of a constructor by name, or None if not a ctor."""
+        if name in _BUILTIN_CTORS:
+            return _BUILTIN_CTORS[name]
+        ctors = getattr(self.checked, "ctor_arities", None)
+        if ctors and name in ctors:
+            return ctors[name]
+        return None
+
+    # ─── match evaluation ───
+
+    def _eval_match(self, m: Match, env: Env) -> Any:
+        scrutinee = self.eval_expr(m.scrutinee, env)
+        # If the scrutinee is a Python Refused dataclass, promote it to a
+        # Constructor("Refused", ...) so user pattern code can destructure it.
+        scrutinee = self._promote_refused(scrutinee)
+        for arm in m.arms:
+            arm_env = env.child()
+            if self._match_pattern(arm.pattern, scrutinee, arm_env):
+                return self.eval_expr(arm.body, arm_env)
+        raise RuntimeError_(
+            f"non-exhaustive match · no arm matched scrutinee: {scrutinee!r}"
+        )
+
+    @staticmethod
+    def _promote_refused(value: Any) -> Any:
+        if isinstance(value, Refused):
+            return Constructor(name="Refused", fields=(value,))
+        return value
+
+    def _match_pattern(self, pat: Pattern, value: Any, env: Env) -> bool:
+        if isinstance(pat, PatWildcard):
+            return True
+        if isinstance(pat, PatVar):
+            env.set(pat.name, value)
+            return True
+        if isinstance(pat, PatLit):
+            return pat.value == value
+        if isinstance(pat, PatCtor):
+            if not isinstance(value, Constructor):
+                return False
+            if value.name != pat.ctor:
+                return False
+            if len(value.fields) != len(pat.subs):
+                return False
+            for sub_pat, sub_val in zip(pat.subs, value.fields):
+                if not self._match_pattern(sub_pat, sub_val, env):
+                    return False
+            return True
+        raise RuntimeError_(f"unsupported pattern: {type(pat).__name__}")
 
     def _eval_binop(self, e: BinOp, env: Env) -> Any:
         lhs = self.eval_expr(e.lhs, env)
@@ -185,6 +286,17 @@ class Interpreter:
         # Eval args
         positional = [self.eval_expr(a, env) for a in e.args]
         named = {name: self.eval_expr(v, env) for name, v in e.kwargs}
+
+        # Constructor path (built-in or user-declared sum-type ctor)
+        ctor_arity = self._ctor_arity(callee)
+        if ctor_arity is not None:
+            total = len(positional) + len(named)
+            if total != ctor_arity:
+                raise RuntimeError_(
+                    f"ctor {callee} expects {ctor_arity} field(s), got {total}"
+                )
+            fields = tuple(positional) + tuple(named.values())
+            return Constructor(name=callee, fields=fields)
 
         # Primitive path
         if callee in PRIMITIVES:

@@ -154,7 +154,64 @@ class Block:
     trailing_expr: "Expr | None"
 
 
-Expr = Union[IntLit, StringLit, Ident, Path, Call, BinOp, Block]
+# ─── patterns (v0.4) ───
+
+
+@dataclass(slots=True, frozen=True)
+class PatWildcard:
+    """`_` — matches anything, binds nothing."""
+
+    pass
+
+
+@dataclass(slots=True, frozen=True)
+class PatLit:
+    """Literal pattern · matches IntLit/StringLit by equality."""
+
+    value: int | str
+
+
+@dataclass(slots=True, frozen=True)
+class PatVar:
+    """Bare identifier — matches anything, binds to `name`."""
+
+    name: str
+
+
+@dataclass(slots=True, frozen=True)
+class PatCtor:
+    """Constructor pattern · matches `CtorName(sub1, sub2, ...)`.
+
+    Examples:
+      Refused(r)          → ctor="Refused", subs=(PatVar("r"),)
+      Allowed(value)      → ctor="Allowed", subs=(PatVar("value"),)
+      None                → ctor="None", subs=()
+      Allowed(_)          → ctor="Allowed", subs=(PatWildcard(),)
+    """
+
+    ctor: str
+    subs: tuple["Pattern", ...]
+
+
+Pattern = Union[PatWildcard, PatLit, PatVar, PatCtor]
+
+
+@dataclass(slots=True, frozen=True)
+class MatchArm:
+    pattern: Pattern
+    guard: "Expr | None"  # reserved · v0.5 will use this
+    body: "Expr"
+
+
+@dataclass(slots=True, frozen=True)
+class Match:
+    """`match scrutinee { Pat1 => arm1, Pat2 => arm2, _ => default }`."""
+
+    scrutinee: "Expr"
+    arms: tuple[MatchArm, ...]
+
+
+Expr = Union[IntLit, StringLit, Ident, Path, Call, BinOp, Block, Match]
 
 
 # ─── statements ───
@@ -212,6 +269,26 @@ class ConstDecl:
     value: Expr
 
 
+# ─── type declarations (v0.4) ───
+
+
+@dataclass(slots=True, frozen=True)
+class CtorDecl:
+    """A constructor in a sum type · e.g. `Allowed(T)` or `None`."""
+
+    name: str
+    arity: int  # number of fields; 0 for nullary like `None`
+
+
+@dataclass(slots=True, frozen=True)
+class TypeDecl:
+    """A sum type declaration: `type Maybe<T> = Allowed(T) | None`."""
+
+    name: str
+    type_params: tuple[str, ...]
+    ctors: tuple[CtorDecl, ...]
+
+
 @dataclass(slots=True, frozen=True)
 class RunStmt:
     """`run EXPR;` — top-level entry point."""
@@ -219,7 +296,7 @@ class RunStmt:
     expr: Expr
 
 
-Decl = Union[FnDecl, UseDecl, ModuleDecl, ConstDecl, RunStmt]
+Decl = Union[FnDecl, UseDecl, ModuleDecl, ConstDecl, TypeDecl, RunStmt]
 
 
 @dataclass(slots=True)

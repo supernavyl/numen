@@ -15,6 +15,7 @@ from .ast import (
     CapRef,
     CoeffectSig,
     ConstDecl,
+    CtorDecl,
     Decl,
     ExprStmt,
     Expr,
@@ -25,13 +26,21 @@ from .ast import (
     IntLit,
     Let,
     LetStmt,
+    Match,
+    MatchArm,
     ModuleDecl,
     Param,
+    PatCtor,
+    PatLit,
+    PatVar,
+    PatWildcard,
     Path,
+    Pattern,
     Program,
     RunStmt,
     Stmt,
     StringLit,
+    TypeDecl,
     TypeRef,
     UseDecl,
 )
@@ -98,6 +107,8 @@ class Parser:
             return self._parse_module()
         if kind == TokKind.CONST:
             return self._parse_const()
+        if kind == TokKind.TYPE:
+            return self._parse_type_decl()
         if kind == TokKind.RUN:
             return self._parse_run()
         # Skip stray semicolons / unexpected tokens with a tight error.
@@ -339,6 +350,8 @@ class Parser:
         if t.kind == TokKind.STRING:
             self._advance()
             return StringLit(t.text)
+        if t.kind == TokKind.MATCH:
+            return self._parse_match_expr()
         if t.kind == TokKind.IDENT:
             return self._parse_path_or_ident()
         if t.kind == TokKind.LPAREN:
@@ -351,6 +364,59 @@ class Parser:
             return self._parse_block_after_lbrace()
         raise ParseError(
             f"{self.filename}:{t.line}: expected expression, got {t.kind.name} {t.text!r}"
+        )
+
+    # ─── match expressions (v0.4) ───
+
+    def _parse_match_expr(self) -> Match:
+        self._expect(TokKind.MATCH)
+        scrutinee = self._parse_expr()
+        self._expect(TokKind.LBRACE, "to start match arms")
+        arms: list[MatchArm] = []
+        while self._peek().kind != TokKind.RBRACE and not self._at_end():
+            pat = self._parse_pattern()
+            self._expect(TokKind.FAT_ARROW, "match arm requires `=>`")
+            body = self._parse_expr()
+            arms.append(MatchArm(pattern=pat, guard=None, body=body))
+            # Comma between arms (optional after last arm)
+            self._match(TokKind.COMMA)
+        self._expect(TokKind.RBRACE, "to close match")
+        return Match(scrutinee=scrutinee, arms=tuple(arms))
+
+    def _parse_pattern(self) -> Pattern:
+        t = self._peek()
+        # Wildcard
+        if t.kind == TokKind.IDENT and t.text == "_":
+            self._advance()
+            return PatWildcard()
+        # Integer literal pattern
+        if t.kind == TokKind.INT:
+            self._advance()
+            return PatLit(value=int(t.text))
+        # String literal pattern
+        if t.kind == TokKind.STRING:
+            self._advance()
+            return PatLit(value=t.text)
+        # Identifier — either a constructor `Allowed(x)` or a binding `x`.
+        # Constructor IFF the next token is LPAREN.
+        if t.kind == TokKind.IDENT:
+            name = self._advance().text
+            if self._match(TokKind.LPAREN):
+                subs: list[Pattern] = []
+                if self._peek().kind != TokKind.RPAREN:
+                    subs.append(self._parse_pattern())
+                    while self._match(TokKind.COMMA):
+                        if self._peek().kind == TokKind.RPAREN:
+                            break
+                        subs.append(self._parse_pattern())
+                self._expect(TokKind.RPAREN, "to close ctor pattern args")
+                return PatCtor(ctor=name, subs=tuple(subs))
+            # Convention: starts with capital → nullary ctor (None, Refused with 0 args)
+            if name and name[0].isupper():
+                return PatCtor(ctor=name, subs=())
+            return PatVar(name=name)
+        raise ParseError(
+            f"{self.filename}:{t.line}: expected pattern, got {t.kind.name} {t.text!r}"
         )
 
     def _parse_path_or_ident(self) -> Expr:
@@ -408,6 +474,38 @@ class Parser:
         e = self._parse_expr()
         self._match(TokKind.SEMI)
         return RunStmt(e)
+
+    def _parse_type_decl(self) -> TypeDecl:
+        """`type Maybe<T> = Allowed(T) | None | Refused(Reason);`"""
+        self._expect(TokKind.TYPE)
+        name = self._expect(TokKind.IDENT, "type name").text
+        type_params: list[str] = []
+        if self._match(TokKind.LT):
+            type_params.append(self._expect(TokKind.IDENT, "type param").text)
+            while self._match(TokKind.COMMA):
+                type_params.append(self._expect(TokKind.IDENT, "type param").text)
+            self._expect(TokKind.GT, "to close type params")
+        self._expect(TokKind.EQ, "type body")
+        ctors: list[CtorDecl] = [self._parse_ctor_decl()]
+        while self._match(TokKind.PIPE):
+            ctors.append(self._parse_ctor_decl())
+        self._match(TokKind.SEMI)
+        return TypeDecl(name=name, type_params=tuple(type_params), ctors=tuple(ctors))
+
+    def _parse_ctor_decl(self) -> CtorDecl:
+        cname = self._expect(TokKind.IDENT, "constructor name").text
+        arity = 0
+        if self._match(TokKind.LPAREN):
+            if self._peek().kind != TokKind.RPAREN:
+                self._parse_type()
+                arity = 1
+                while self._match(TokKind.COMMA):
+                    if self._peek().kind == TokKind.RPAREN:
+                        break
+                    self._parse_type()
+                    arity += 1
+            self._expect(TokKind.RPAREN, "to close ctor args")
+        return CtorDecl(name=cname, arity=arity)
 
 
 def parse(source: str, filename: str = "<inline>") -> Program:

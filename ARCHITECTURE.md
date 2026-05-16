@@ -361,8 +361,10 @@ ledger:
   - { sha: 28b6075, date: 2026-05-15, version: v0.1, headline: "constitution-hash binding tool + killer use case", lines_added: ~600, surface_added: [constitution_check.py, contrarius_p4.numen, constitution.toml], tests_added: 0, tests_total: 0 }
   - { sha: 4c72a1a, date: 2026-05-16, version: v0.2, headline: "Python interpreter · lex+parse+check+run", lines_added: ~1400, surface_added: [tokens.py, lexer.py, ast.py, parser.py, coeffects.py, checker.py, runtime.py, cli.py, prims.py-stub, test_smoke.py, hello.numen, dream_demo.numen, refusal_demo.numen], tests_added: 9, tests_total: 9 }
   - { sha: 6d2adbb, date: 2026-05-16, version: v0.2.1, headline: "ARCHITECTURE.md · living architecture book", lines_added: 530, surface_added: [ARCHITECTURE.md], tests_total: 9 }
-  - { sha: TBD,     date: 2026-05-16, version: v0.3, headline: "effect primitives wired · live Ollama + fs · Refused short-circuit", lines_added: ~120, surface_added: [dream_test.numen, morning_brief.numen], surface_modified: [prims.py, runtime.py, checker.py], tests_total: 9, live_proof: "dream_test.numen runs end-to-end against Ollama huihui_ai/qwen3.5-abliterated:27b · 2445-byte artifact at /tmp/numen-dream-test-{ts}" }
-  # next: v0.4 pattern matching + sum-type destructuring · target sha TBD
+  - { sha: b4ac7ae, date: 2026-05-16, version: v0.3, headline: "effect primitives wired · live Ollama + fs · Refused short-circuit", lines_added: ~120, surface_added: [dream_test.numen, morning_brief.numen], surface_modified: [prims.py, runtime.py, checker.py], tests_total: 9, live_proof: "dream_test.numen runs end-to-end against Ollama huihui_ai/qwen3.5-abliterated:27b · 2445-byte artifact at /tmp/numen-dream-test-{ts}" }
+  - { sha: 0e2e547, date: 2026-05-16, version: v0.3.1, headline: "architecture.html · single-page broadsheet rendering of ARCHITECTURE.md", lines_added: 642, surface_added: [docs/architecture.html], tests_total: 9 }
+  - { sha: TBD,     date: 2026-05-16, version: v0.4, headline: "pattern matching · sum types · constructors", lines_added: ~400, surface_added: [match_lit.numen, ctor_demo.numen, match_demo.numen], surface_modified: [ast.py, parser.py, runtime.py, checker.py, test_smoke.py], tests_total: 13, live_proof: "ctor_demo.numen prints stop/go/wait/99/7/got 123 · all match arms resolve correctly · Refused auto-promotes to Constructor for destructuring" }
+  # next: v0.5 LSP + REPL + diagnostics · target sha TBD
 ```
 
 ---
@@ -383,8 +385,8 @@ interpreter:
     deps:      [tokens]
     status:    stable
   ast.py:
-    purpose:   "18 frozen-dataclass AST node types"
-    lines:     160
+    purpose:   "26 frozen-dataclass AST node types (added Match/MatchArm/Pat*/CtorDecl/TypeDecl in v0.4)"
+    lines:     230
     deps:      []
     status:    stable
   parser.py:

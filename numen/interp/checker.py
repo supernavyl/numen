@@ -108,6 +108,7 @@ class CheckedProgram:
     fn_table: dict[str, FnDecl]
     constitution_hashes: dict[str, str]
     errors: list[str] = field(default_factory=list)
+    ctor_arities: dict[str, int] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -268,9 +269,18 @@ def check(
         )
 
     fn_table: dict[str, FnDecl] = {}
+    ctor_arities: dict[str, int] = {}
     for d in program.decls:
         if isinstance(d, FnDecl):
             fn_table[d.name] = d
+        else:
+            # TypeDecl handling — register every constructor + its arity.
+            # Imported here to avoid circular imports at module load.
+            from .ast import TypeDecl as _TypeDecl
+
+            if isinstance(d, _TypeDecl):
+                for c in d.ctors:
+                    ctor_arities[c.name] = c.arity
 
     errors: list[str] = []
     _validate_constitution(program, live_hashes, errors)
@@ -282,4 +292,5 @@ def check(
         fn_table=fn_table,
         constitution_hashes=live_hashes,
         errors=errors,
+        ctor_arities=ctor_arities,
     )

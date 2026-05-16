@@ -166,6 +166,80 @@ run caller();
     print("  ✓ test_capability_lattice_subsumption")
 
 
+def test_run_match_lit() -> None:
+    code, out, err = _run(EXAMPLES / "match_lit.numen")
+    assert code == 0, f"match_lit exit {code}: stderr={err}"
+    expected = ["zero", "one", "the answer", "many"]
+    for word in expected:
+        assert word in out, f"missing {word!r} in match_lit output: {out!r}"
+    print("  ✓ test_run_match_lit")
+
+
+def test_run_ctor_demo() -> None:
+    code, out, err = _run(EXAMPLES / "ctor_demo.numen")
+    assert code == 0, f"ctor_demo exit {code}: stderr={err}"
+    expected = ["stop", "go", "wait", "99", "7", "got 123"]
+    for word in expected:
+        assert word in out, f"missing {word!r} in ctor_demo output: {out!r}"
+    print("  ✓ test_run_ctor_demo")
+
+
+def test_match_nonexhaustive_runtime_error() -> None:
+    """Match without a covering arm panics at runtime."""
+    src = """
+fn pick(x: Nat) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match x { 0 => "zero" }
+}
+
+run pick(5);
+"""
+    prog = parse(src, "<nonexhaustive>")
+    checked = check(prog)
+    assert checked.ok, f"check should pass (runtime is the gate): {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code != 0, "expected runtime failure on non-exhaustive match"
+    assert "non-exhaustive" in err, f"err should mention non-exhaustive: {err!r}"
+    print("  ✓ test_match_nonexhaustive_runtime_error")
+
+
+def test_pattern_var_binding() -> None:
+    """A bare lowercase identifier in a pattern binds the matched value."""
+    src = """
+fn double(x: Nat) -> Nat
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match x { n => n + n }
+}
+
+fn run_demo() -> Nat
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let r = double(21);
+  print(r);
+  r
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<var-bind>")
+    checked = check(prog)
+    assert checked.ok, f"check failed: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0, f"var-bind exit {code}: stderr={err}"
+    assert "42" in out, f"42 missing from output: {out!r}"
+    print("  ✓ test_pattern_var_binding")
+
+
+def _run_checked(checked):
+    stdout_buf = io.StringIO()
+    stderr_buf = io.StringIO()
+    with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
+        code = run_program(checked)
+    return (code, stdout_buf.getvalue(), stderr_buf.getvalue())
+
+
 def main() -> int:
     tests = [
         test_lex_hello,
@@ -177,6 +251,10 @@ def main() -> int:
         test_check_rejects_insufficient_caller_cap,
         test_check_rejects_exceeded_budget,
         test_capability_lattice_subsumption,
+        test_run_match_lit,
+        test_run_ctor_demo,
+        test_match_nonexhaustive_runtime_error,
+        test_pattern_var_binding,
     ]
     failed = 0
     for t in tests:

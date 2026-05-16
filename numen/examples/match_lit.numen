@@ -1,0 +1,25 @@
+-- ~/projects/numen/numen/examples/match_lit.numen
+-- v0.4 · pattern matching against integer literals + wildcard.
+
+fn classify(x: Nat) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match x {
+    0 => "zero",
+    1 => "one",
+    42 => "the answer",
+    _ => "many"
+  }
+}
+
+fn run_demo() -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print(classify(0));
+  print(classify(1));
+  print(classify(42));
+  print(classify(99));
+  "done"
+}
+
+run run_demo();

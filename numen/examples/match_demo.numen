@@ -1,0 +1,35 @@
+-- ~/projects/numen/numen/examples/match_demo.numen
+-- v0.4 · pattern matching on built-in Allowed | Refused sums.
+--
+-- Calls llm_local, then pattern-matches the result. When the model returns
+-- successfully we get a real string. When it Refuses (e.g. Ollama down,
+-- network error, constitution gate trip) we get a Refused record we can
+-- destructure for the rule/reason — no exceptions, no crashes.
+
+fn handle_reply(reply: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match reply {
+    Refused(r) => concat("oracle refused: ", r),
+    Allowed(s) => concat("oracle replied: ", s),
+    _          => concat("oracle said something we don't understand: ", reply)
+  }
+}
+
+fn ask_model() -> String
+  needs llm.local & fs.write
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let raw = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "Reply in exactly one word: yes.",
+    32
+  );
+  -- Wrap the raw String in Allowed for uniform handling. If raw is Refused
+  -- (i.e. the primitive returned the Python dataclass), match auto-promotes
+  -- it to Constructor("Refused", ...) so the pattern matches.
+  handle_reply(raw)
+}
+
+run ask_model();

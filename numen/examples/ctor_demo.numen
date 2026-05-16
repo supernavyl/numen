@@ -1,0 +1,49 @@
+-- ~/projects/numen/numen/examples/ctor_demo.numen
+-- v0.4 · constructor calls + destructuring + user-declared sum types.
+
+type Color = Red | Green | Blue;
+type Tagged<T> = Wrap(T) | Empty;
+
+fn describe(c: Color) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match c {
+    Red => "stop",
+    Green => "go",
+    Blue => "wait"
+  }
+}
+
+fn unwrap_or(t: Tagged, fallback: Nat) -> Nat
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match t {
+    Wrap(n) => n,
+    Empty => fallback
+  }
+}
+
+fn refusal_demo(x: Nat) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  -- Built-in Allowed | Refused | Some | None ctors are always available.
+  let result = Allowed(x);
+  match result {
+    Allowed(v) => concat("got ", v),
+    Refused(_) => "denied"
+  }
+}
+
+fn run_demo() -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print(describe(Red));
+  print(describe(Green));
+  print(describe(Blue));
+  print(unwrap_or(Wrap(99), 0));
+  print(unwrap_or(Empty, 7));
+  print(refusal_demo(123));
+  "done"
+}
+
+run run_demo();
