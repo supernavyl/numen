@@ -327,6 +327,140 @@ run run_demo();
     print("  ✓ test_self_host_lexer_proof")
 
 
+def test_lsp_completion_lists_primitives() -> None:
+    """v1.5 · LSP completion returns all primitives with detail."""
+    import json as _json
+    import subprocess as _subp
+
+    def frame(m):
+        b = _json.dumps(m).encode()
+        return f"Content-Length: {len(b)}\r\n\r\n".encode() + b
+
+    msgs = (
+        frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        + frame({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+        + frame(
+            {
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                        "uri": "file:///tmp/t.numen",
+                        "languageId": "numen",
+                        "version": 1,
+                        "text": "fn x() { llm_local }\n",
+                    }
+                },
+            }
+        )
+        + frame(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "textDocument/completion",
+                "params": {
+                    "textDocument": {"uri": "file:///tmp/t.numen"},
+                    "position": {"line": 0, "character": 18},
+                },
+            }
+        )
+        + frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
+    )
+
+    p = _subp.run(
+        ["/home/supernovyl/noesis/.venv/bin/python", "-m", "numen.interp.cli", "lsp"],
+        input=msgs,
+        capture_output=True,
+        timeout=15,
+    )
+    out = p.stdout.decode()
+    assert "llm_local" in out, f"llm_local not in completion: {out!r}"
+    assert "autobiography_append" in out, f"organism prims missing: {out!r}"
+    print("  ✓ test_lsp_completion_lists_primitives")
+
+
+def test_lsp_hover_returns_coeffect_signature() -> None:
+    """v1.5 · LSP hover on a primitive returns caps + budget markdown."""
+    import json as _json
+    import subprocess as _subp
+
+    def frame(m):
+        b = _json.dumps(m).encode()
+        return f"Content-Length: {len(b)}\r\n\r\n".encode() + b
+
+    msgs = (
+        frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        + frame({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+        + frame(
+            {
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                        "uri": "file:///tmp/h.numen",
+                        "languageId": "numen",
+                        "version": 1,
+                        "text": "fn x() { llm_local }\n",
+                    }
+                },
+            }
+        )
+        + frame(
+            {
+                "jsonrpc": "2.0",
+                "id": 9,
+                "method": "textDocument/hover",
+                "params": {
+                    "textDocument": {"uri": "file:///tmp/h.numen"},
+                    "position": {"line": 0, "character": 13},
+                },
+            }
+        )
+        + frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
+    )
+    p = _subp.run(
+        ["/home/supernovyl/noesis/.venv/bin/python", "-m", "numen.interp.cli", "lsp"],
+        input=msgs,
+        capture_output=True,
+        timeout=15,
+    )
+    out = p.stdout.decode()
+    assert "llm.local" in out, f"hover should mention llm.local cap: {out!r}"
+    assert "gpu_seconds" in out, f"hover should mention budget: {out!r}"
+    print("  ✓ test_lsp_hover_returns_coeffect_signature")
+
+
+def test_lora_train_refuses_outside_window() -> None:
+    """v1.5 · lora_train Refuses outside Sat 22:00–Sun 14:00 per ADR-006."""
+    import datetime as _dt
+    from numen.interp.prims import PRIMITIVES
+
+    now = _dt.datetime.now()
+    in_window = (now.weekday() == 5 and now.hour >= 22) or (
+        now.weekday() == 6 and now.hour < 14
+    )
+    result = PRIMITIVES["lora_train"].impl("/tmp/fake", "model-x", 8)
+    from numen.interp.prims import Refused
+
+    if in_window:
+        # If we're in the window, it Refuses with deferred reason (no real fine-tune yet)
+        assert isinstance(result, Refused)
+        assert "deferred" in result.rule, f"expected deferred reason: {result!r}"
+    else:
+        assert isinstance(result, Refused)
+        assert "window" in result.rule, f"expected window-rule refusal: {result!r}"
+    print("  ✓ test_lora_train_refuses_outside_window")
+
+
+def test_voice_dispatch_checks_clean() -> None:
+    """v1.5 · voice_dispatch.numen static-checks correctly."""
+    src = (EXAMPLES / "voice_dispatch.numen").read_text()
+    prog = parse(src, "<voice>")
+    checked = check(prog)
+    assert checked.ok, f"voice_dispatch should check: {checked.errors}"
+    print("  ✓ test_voice_dispatch_checks_clean")
+
+
 def test_self_host_lex_in_numen() -> None:
     """v1.3 · numen-written lexer tokenizes a small numen program.
 
@@ -642,6 +776,10 @@ def main() -> int:
         test_sensor_primitives_smoke,
         test_sensor_demo_runs,
         test_self_host_lex_in_numen,
+        test_lsp_completion_lists_primitives,
+        test_lsp_hover_returns_coeffect_signature,
+        test_lora_train_refuses_outside_window,
+        test_voice_dispatch_checks_clean,
     ]
     failed = 0
     for t in tests:

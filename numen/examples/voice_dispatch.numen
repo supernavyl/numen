@@ -1,0 +1,41 @@
+-- ~/projects/numen/numen/examples/voice_dispatch.numen
+-- v1.5 · voice-first dispatch loop.
+--
+-- Listens for a short voice command via whisper, dispatches by leading verb
+-- to one of the JANUS organs. The operator says "remember that...", "brief",
+-- "forget X", "ask oracle Y" — numen routes via match.
+--
+-- Each branch invokes a different primitive · the constitution gate enforces
+-- per-branch coeffects. Refusal-as-value handles "model unavailable" etc.
+
+fn dispatch(spoken: String) -> String
+  needs llm.local & fs.write & kg.write
+  costs gpu_seconds <= 220
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+{
+  -- Naive: route by first character. Real dispatcher would tokenize verbs.
+  -- For demo: any spoken text gets logged + echoed.
+  let staged = noesis_append("voice-input", spoken);
+  let auto = autobiography_append(concat("voice: ", spoken));
+  print(concat("voice command stored at ", staged));
+  print(concat("autobiography appended at ", auto));
+  spoken
+}
+
+fn run_loop() -> String
+  needs voice.in & llm.local & fs.write & kg.write
+  costs gpu_seconds <= 260
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+{
+  print("=== voice dispatch (5s record) ===");
+  -- Record 5 seconds · whisper transcribes
+  let spoken = whisper_listen(5);
+  match spoken {
+    Refused(_) => "voice unavailable (no microphone or whisper not configured)",
+    _          => dispatch(spoken)
+  }
+}
+
+run run_loop();

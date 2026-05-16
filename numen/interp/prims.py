@@ -236,6 +236,42 @@ def _prim_fs_watch_snapshot(path: Any) -> Any:
         return _refused("fs.watch", f"scan failed: {e}")
 
 
+def _prim_lora_train(corpus_path: Any, model: Any, rank: Any = 8) -> str | Refused:
+    """v1.5 · LoRA fine-tune trigger · weekly-window stub.
+
+    Per ADR-006 (dream-cycle compute budget), LoRA training happens in a
+    weekly Saturday 22:00 → Sunday 14:00 window, not in nightly cycles.
+    This primitive validates the trigger CONDITION (window + dataset)
+    and Refuses with an explicit reason when the trigger isn't satisfied.
+
+    A future v1.6 will wire to unsloth / TRL for real fine-tuning. v1.5
+    ships the SHAPE: a primitive with the right cap + budget signature
+    that operators can call from numen and pattern-match on the result.
+    """
+    import datetime as _dt
+    from pathlib import Path as _Path
+
+    # Validate window: must be Saturday 22:00 ≤ now < Sunday 14:00 local
+    now = _dt.datetime.now()
+    is_sat_evening = now.weekday() == 5 and now.hour >= 22
+    is_sun_morning = now.weekday() == 6 and now.hour < 14
+    if not (is_sat_evening or is_sun_morning):
+        return _refused(
+            "lora.train.window",
+            "outside weekly LoRA window (Sat 22:00 → Sun 14:00). "
+            "Per ADR-006, daily fine-tunes were rejected as dataset-insufficient. "
+            "Reschedule via systemd timer or wait.",
+        )
+    # Validate dataset path
+    cp = _Path(str(corpus_path)).expanduser()
+    if not cp.exists():
+        return _refused("lora.train.dataset", f"corpus not found: {cp}")
+    return _refused(
+        "lora.train.deferred",
+        f"v1.5 ships the trigger shape · real fine-tune is v1.6 work · model={model} rank={rank} corpus={cp}",
+    )
+
+
 def _prim_whisper_listen(seconds: Any = 5) -> str | Refused:
     """Record audio for N seconds via parec, transcribe via whisper.
 
@@ -753,6 +789,11 @@ PRIMITIVES: dict[str, Primitive] = {
         "whisper_listen",
         _prim_whisper_listen,
         _triple(caps=("voice.in",), budget={"gpu_seconds": 30}),
+    ),
+    "lora_train": Primitive(
+        "lora_train",
+        _prim_lora_train,
+        _triple(caps=("llm.local",), budget={"gpu_seconds": 14400}),  # 4-hour window
     ),
 }
 

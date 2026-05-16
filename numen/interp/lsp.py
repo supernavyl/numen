@@ -87,16 +87,24 @@ class _Server:
                     "id": msg_id,
                     "result": {
                         "capabilities": {
-                            "textDocumentSync": 1,  # full sync · v1.2 will switch to incremental
+                            "textDocumentSync": 1,
                             "diagnosticProvider": {
                                 "interFileDependencies": False,
                                 "workspaceDiagnostics": False,
                             },
+                            "completionProvider": {"triggerCharacters": [".", "("]},
+                            "hoverProvider": True,
                         },
-                        "serverInfo": {"name": "numen-lsp", "version": "1.1"},
+                        "serverInfo": {"name": "numen-lsp", "version": "1.5"},
                     },
                 }
             )
+            return
+        if method == "textDocument/completion":
+            self._respond_completion(msg_id, params)
+            return
+        if method == "textDocument/hover":
+            self._respond_hover(msg_id, params)
             return
         if method == "initialized":
             return
@@ -187,6 +195,118 @@ class _Server:
             "source": "numen",
             "message": rest,
         }
+
+    # ─── completion + hover (v1.5) ───
+
+    def _respond_completion(self, msg_id: Any, params: dict[str, Any]) -> None:
+        """Return all known primitive names + built-in ctors as completion items."""
+        from .prims import PRIMITIVES
+
+        items: list[dict[str, Any]] = []
+        for name, prim in sorted(PRIMITIVES.items()):
+            caps = ", ".join(sorted(prim.triple.caps.caps)) or "(pure)"
+            budget = (
+                ", ".join(f"{k}<={v}" for k, v in prim.triple.budget.meters.items())
+                or "(no budget)"
+            )
+            items.append(
+                {
+                    "label": name,
+                    "kind": 3,  # Function
+                    "detail": f"primitive · caps=[{caps}] budget=[{budget}]",
+                    "insertText": name,
+                }
+            )
+        # Built-in constructors
+        for ctor_name in [
+            "Allowed",
+            "Refused",
+            "Some",
+            "None",
+            "Ok",
+            "Err",
+            "True",
+            "False",
+            "Datetime",
+            "Date",
+            "Duration",
+        ]:
+            items.append(
+                {
+                    "label": ctor_name,
+                    "kind": 4,  # Constructor
+                    "detail": "built-in constructor",
+                    "insertText": ctor_name,
+                }
+            )
+        # Keywords
+        for kw in [
+            "fn",
+            "let",
+            "const",
+            "match",
+            "run",
+            "use",
+            "module",
+            "needs",
+            "costs",
+            "satisfies",
+            "type",
+            "cap",
+            "budget",
+        ]:
+            items.append(
+                {"label": kw, "kind": 14, "detail": "keyword", "insertText": kw}
+            )
+        self.write_message({"jsonrpc": "2.0", "id": msg_id, "result": items})
+
+    def _respond_hover(self, msg_id: Any, params: dict[str, Any]) -> None:
+        """Return primitive coeffect signature for the word at cursor."""
+        from .prims import PRIMITIVES
+
+        uri = params.get("textDocument", {}).get("uri", "")
+        pos = params.get("position", {})
+        line_no = pos.get("line", 0)
+        char_no = pos.get("character", 0)
+        text = self.documents.get(uri, "")
+        word = self._word_at(text, line_no, char_no)
+        if word and word in PRIMITIVES:
+            prim = PRIMITIVES[word]
+            caps = ", ".join(sorted(prim.triple.caps.caps)) or "(none)"
+            budget = (
+                ", ".join(f"{k} ≤ {v}" for k, v in prim.triple.budget.meters.items())
+                or "(none)"
+            )
+            content = (
+                f"**primitive `{word}`**\n\n- caps: `{caps}`\n- budget: `{budget}`\n"
+            )
+            self.write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "result": {"contents": {"kind": "markdown", "value": content}},
+                }
+            )
+            return
+        # No hover content
+        self.write_message({"jsonrpc": "2.0", "id": msg_id, "result": None})
+
+    @staticmethod
+    def _word_at(text: str, line_no: int, char_no: int) -> str | None:
+        lines = text.split("\n")
+        if line_no >= len(lines):
+            return None
+        line = lines[line_no]
+        if char_no > len(line):
+            return None
+        # Walk left for word start
+        start = char_no
+        while start > 0 and (line[start - 1].isalnum() or line[start - 1] == "_"):
+            start -= 1
+        end = char_no
+        while end < len(line) and (line[end].isalnum() or line[end] == "_"):
+            end += 1
+        return line[start:end] if start < end else None
 
     @staticmethod
     def _extract_loc(msg: str) -> tuple[int, int, str]:
