@@ -1,0 +1,101 @@
+-- ~/projects/numen/numen/examples/contrarius_p4.numen
+-- The killer use case: CONTRARIUS dream-phase P4 implementation in numen syntax.
+-- This is the program ORACLE demanded I design around.
+--
+-- Coeffect signature reads:
+--   needs    <capability set>      what permissions this function asks for
+--   costs    <budget grade>        upper bound on resource usage
+--   satisfies <fitness set>        constitution articles this function commits to
+--
+-- The constitution_check tool scans this file for `Art.X @ "hash"` annotations
+-- and verifies them against the live constitution at ~/.janus/constitution.toml
+
+module dream.phase4_contrarius;
+
+use janus.dream { DreamPhase, PhaseContext, PhaseOutput, commit_phase };
+use janus.constitution { Art };
+use janus.economy { cloud_tokens, gpu_seconds };
+use noesis { episodic_query, Window, EpisodicRow };
+use ollama { generate_local, Model };
+
+-- ─── effectful primitives the runtime provides ───
+
+-- Reads at most max_rows episodic rows from the given window.
+fn fetch_episodic(window: Window, max_rows: Nat) -> Vec<EpisodicRow>
+  needs kg.read
+  costs gpu_seconds <= 5
+  satisfies Art.7_no_autobiography_outside_state_db @ "c663b009";
+
+-- Local Ollama call. NO llm.cloud capability requested.
+-- Absence of cloud cap satisfies Art.6 by construction.
+fn call_local_llm(model: Model, prompt: String, max_tokens: Nat) -> String
+  needs llm.local
+  costs gpu_seconds <= prompt_size_estimate(prompt) + 5;
+
+-- Atomic phase commit per ADR-004 WAL discipline.
+fn commit_dream_phase(phase: DreamPhase, output: PhaseOutput) -> Allowed<Path> | Refused
+  needs fs.write & kg.write
+  costs gpu_seconds <= 10
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        & Art.16_dream_phase_atomicity   @ "0462b5f2";
+
+-- ─── pure helpers (no coeffect annotation needed) ───
+
+fn prompt_size_estimate(s: String) -> Nat {
+  s.len / 4 / 30
+}
+
+fn format_contrarius_prompt(
+  yesterday: Vec<EpisodicRow>,
+  rolling:   Vec<EpisodicRow>,
+) -> String {
+  let yest = yesterday.iter().map(EpisodicRow::summary).join("\n");
+  let roll = rolling.iter().map(EpisodicRow::summary).join("\n");
+  "${CONTRARIUS_SYSTEM}\n\n## yesterday\n${yest}\n\n## rolling 14d\n${roll}\n\n## prompts\n${CONTRARIUS_PROMPTS}"
+}
+
+const CONTRARIUS_SYSTEM: String = "You are CONTRARIUS — adversarial reading of the operator's behavior. Refuse to flatter. Refuse to soften. Output one paragraph.";
+
+const CONTRARIUS_PROMPTS: String = "
+1. What did the operator avoid yesterday that they intended to do?
+2. What pattern is emerging across the last 14 days that the operator hasn't named?
+3. Where might the operator be deceiving themselves?
+";
+
+-- ─── the phase ───
+
+fn run_phase4_contrarius(ctx: PhaseContext) -> Maybe<Path>
+  needs kg.read & llm.local & fs.write & kg.write
+  costs gpu_seconds <= 5400
+  satisfies Art.4_dream_loop_sole_writer            @ "87fc2405"
+        & Art.6_no_cloud_during_dream               @ "30475168"
+        & Art.7_no_autobiography_outside_state_db   @ "c663b009"
+        & Art.16_dream_phase_atomicity              @ "0462b5f2"
+{
+  let yesterday = ctx.window.day_ago(1);
+  let rolling   = ctx.window.day_ago(14);
+
+  let yesterday_rows = fetch_episodic(yesterday, max_rows: 500);
+  let rolling_rows   = fetch_episodic(rolling,   max_rows: 7000);
+
+  let prompt = format_contrarius_prompt(yesterday_rows, rolling_rows);
+
+  let model = Model::Huihui_Qwen36_35B_A3B_Abliterated;
+  let brief = call_local_llm(model, prompt, max_tokens: 2000);
+
+  let output = PhaseOutput {
+    body: brief,
+    sources_seen: vec![yesterday.id, rolling.id],
+    model: model.id,
+    operator_can_disable: true,
+    ground_truth_resolver: None,
+  };
+
+  match commit_dream_phase(DreamPhase::P4_Contrarius, output) {
+    Allowed(path) => Allowed(path),
+    Refused(r) => {
+      janus.log.refusal(r);
+      Refused(r)
+    }
+  }
+}
