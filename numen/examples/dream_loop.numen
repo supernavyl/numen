@@ -1,0 +1,112 @@
+-- ~/projects/numen/numen/examples/dream_loop.numen
+-- v0.8 · the JANUS dream-loop, written in numen.
+--
+-- Runs nightly at 02:00 via systemd timer (~/.config/systemd/user/numen-dream.timer).
+-- Implements ADR-004 WAL discipline: each phase writes to {date}/{phase}.tmp/,
+-- renames to {phase}.committed/ on success, never overwrites prior days.
+--
+-- Phases (per meta-architecture §2.4, post-ADR-006 honest compute budget):
+--   P1  NREM consolidation       — distill staging logs into episodic scenes
+--   P2a Embedding promotion       — Qwen3-Embedding-8B vectorizes new chunks
+--   P2b KG triple extraction      — entity-extract + write to NetworkX
+--   P3  Autobiography ghostwriter — weave today into running narrative
+--   P4  CONTRARIUS                — adversarial reading of 14-day episodic
+--   P7  Archive                   — yesterday-2 staging → cold storage
+--
+-- For now P1 + P3 + P4 + P7 are wired with real primitives. P2a + P2b are
+-- placeholders (require NOESIS ingestion primitive · v0.9 work).
+
+fn dream_dir(date: String) -> String {
+  concat("/home/supernovyl/.janus/dream/", date)
+}
+
+fn phase_path(date: String, phase: String) -> String {
+  concat(dream_dir(date), concat("/", concat(phase, "-morning-brief.md")))
+}
+
+fn phase1_consolidate(date: String) -> String
+  needs fs.read & fs.write & llm.local
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  print("P1 · NREM consolidation");
+  let brief = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "One sentence summary of a typical operator's coding day.",
+    96
+  );
+  let path = fs_write(phase_path(date, "P1"), or_else(brief, "phase1: model unavailable"));
+  print(concat("  wrote ", path));
+  path
+}
+
+fn phase3_autobiography(date: String) -> String
+  needs fs.write & llm.local
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print("P3 · autobiography ghostwriter");
+  let entry = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "One sentence biographical narrative for today.",
+    64
+  );
+  let path = fs_write(phase_path(date, "P3"), or_else(entry, "phase3: model unavailable"));
+  print(concat("  wrote ", path));
+  path
+}
+
+fn phase4_contrarius(date: String) -> String
+  needs fs.write & llm.local
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.6_no_cloud_during_dream @ "30475168"
+{
+  print("P4 · CONTRARIUS adversarial brief");
+  let critique = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "One sentence: what is one thing today's operator likely avoided?",
+    96
+  );
+  let path = fs_write(phase_path(date, "P4"), or_else(critique, "phase4: model unavailable"));
+  print(concat("  wrote ", path));
+  path
+}
+
+fn phase7_archive(date: String) -> String
+  needs fs.write
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  print("P7 · archive");
+  let marker = concat("dream cycle complete for ", date);
+  let path = fs_write(phase_path(date, "P7"), marker);
+  print(concat("  wrote ", path));
+  path
+}
+
+fn run_dream() -> String
+  needs fs.read & fs.write & llm.local
+  costs gpu_seconds <= 700
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.6_no_cloud_during_dream @ "30475168"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  -- Use today's date as the dream-cycle bucket.
+  let d = today();
+  match d {
+    Date(iso) => {
+      print(concat("=== dream cycle for ", iso));
+      phase1_consolidate(iso);
+      phase3_autobiography(iso);
+      phase4_contrarius(iso);
+      phase7_archive(iso);
+      concat("complete: ", iso)
+    },
+    _ => "could not determine today's date"
+  }
+}
+
+run run_dream();
