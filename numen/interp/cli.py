@@ -18,8 +18,11 @@ import sys
 from pathlib import Path
 
 from .checker import check
+from .diagnostics import render_error
+from .fmt import format_source, fmt_file
 from .lexer import lex, LexError
 from .parser import parse, ParseError
+from .repl import repl as run_repl
 from .runtime import run_program
 
 
@@ -40,7 +43,7 @@ def cmd_parse(args: argparse.Namespace) -> int:
     try:
         prog = parse(src, args.file)
     except (LexError, ParseError) as e:
-        sys.stderr.write(f"parse error: {e}\n")
+        sys.stderr.write(render_error(str(e), source=src) + "\n")
         return 2
     print(f"{args.file}: {len(prog.decls)} top-level decls")
     for d in prog.decls:
@@ -53,7 +56,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     try:
         prog = parse(src, args.file)
     except (LexError, ParseError) as e:
-        sys.stderr.write(f"parse error: {e}\n")
+        sys.stderr.write(render_error(str(e), source=src) + "\n")
         return 2
     checked = check(prog, constitution_path=Path(args.constitution).expanduser())
     if checked.ok:
@@ -61,7 +64,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 0
     sys.stderr.write(f"{args.file}: {len(checked.errors)} error(s)\n")
     for e in checked.errors:
-        sys.stderr.write(f"  ✗ {e}\n")
+        sys.stderr.write(render_error(e, source=src) + "\n")
     return 1
 
 
@@ -70,15 +73,30 @@ def cmd_run(args: argparse.Namespace) -> int:
     try:
         prog = parse(src, args.file)
     except (LexError, ParseError) as e:
-        sys.stderr.write(f"parse error: {e}\n")
+        sys.stderr.write(render_error(str(e), source=src) + "\n")
         return 2
     checked = check(prog, constitution_path=Path(args.constitution).expanduser())
     if not checked.ok:
         sys.stderr.write(f"check failed with {len(checked.errors)} error(s):\n")
         for e in checked.errors:
-            sys.stderr.write(f"  ✗ {e}\n")
+            sys.stderr.write(render_error(e, source=src) + "\n")
         return 2
     return run_program(checked)
+
+
+def cmd_fmt(args: argparse.Namespace) -> int:
+    p = Path(args.file)
+    if args.write:
+        fmt_file(p, write=True)
+        return 0
+    out = fmt_file(p, write=False)
+    if out is not None:
+        sys.stdout.write(out)
+    return 0
+
+
+def cmd_repl(args: argparse.Namespace) -> int:
+    return run_repl(constitution_path=Path(args.constitution).expanduser())
 
 
 def main() -> None:
@@ -100,6 +118,15 @@ def main() -> None:
         sp = sub.add_parser(name)
         sp.add_argument("file")
         sp.set_defaults(func=fn)
+
+    sp = sub.add_parser("fmt", help="format a numen source file")
+    sp.add_argument("file")
+    sp.add_argument("--write", "-w", action="store_true", help="rewrite file in place")
+    sp.set_defaults(func=cmd_fmt)
+
+    sp = sub.add_parser("repl", help="interactive REPL")
+    sp.set_defaults(func=cmd_repl)
+
     args = p.parse_args()
     sys.exit(args.func(args))
 

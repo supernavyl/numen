@@ -204,6 +204,64 @@ run pick(5);
     print("  ✓ test_match_nonexhaustive_runtime_error")
 
 
+def test_fmt_is_idempotent() -> None:
+    """Formatting twice should produce the same output as formatting once."""
+    from numen.interp.fmt import format_source
+
+    src = (EXAMPLES / "ctor_demo.numen").read_text()
+    once = format_source(src)
+    twice = format_source(once)
+    assert once == twice, "format_source not idempotent"
+    print("  ✓ test_fmt_is_idempotent")
+
+
+def test_fmt_preserves_runnability() -> None:
+    """A formatted program must still compile and run."""
+    from numen.interp.fmt import format_source
+
+    src = (EXAMPLES / "match_lit.numen").read_text()
+    formatted = format_source(src)
+    prog = parse(formatted, "<formatted>")
+    checked = check(prog)
+    assert checked.ok, f"formatted source failed check: {checked.errors}"
+    print("  ✓ test_fmt_preserves_runnability")
+
+
+def test_diagnostics_render_error() -> None:
+    """Diagnostics renderer produces the caret pointer for known shape."""
+    from numen.interp.diagnostics import render_error
+
+    src = "fn x(a: Nat) -> Nat\n{\n  bad +\n}\n"
+    msg = "<test>:3: expected expression, got something"
+    out = render_error(msg, source=src)
+    assert "bad +" in out, f"source not echoed: {out!r}"
+    assert "-->" in out, f"location header missing: {out!r}"
+    print("  ✓ test_diagnostics_render_error")
+
+
+def test_repl_session_persists_decls() -> None:
+    """Feeding a fn then calling it from a later `run` should work."""
+    from numen.interp.repl import Session
+
+    s = Session(constitution_path=Path.home() / ".janus" / "constitution.toml")
+    code = s.feed(
+        """
+        fn add5(x: Nat) -> Nat
+          satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        { x + 5 }
+        """
+    )
+    assert code == 0, f"feed fn failed exit {code}"
+    # Second feed: invoke the fn from the prior turn
+    buf = io.StringIO()
+    err = io.StringIO()
+    with redirect_stdout(buf), redirect_stderr(err):
+        code = s.feed("run print(add5(10));")
+    assert code == 0, f"second feed failed exit {code}: stderr={err.getvalue()}"
+    assert "15" in buf.getvalue(), f"expected 15 in output: {buf.getvalue()!r}"
+    print("  ✓ test_repl_session_persists_decls")
+
+
 def test_pattern_var_binding() -> None:
     """A bare lowercase identifier in a pattern binds the matched value."""
     src = """
@@ -255,6 +313,10 @@ def main() -> int:
         test_run_ctor_demo,
         test_match_nonexhaustive_runtime_error,
         test_pattern_var_binding,
+        test_fmt_is_idempotent,
+        test_fmt_preserves_runnability,
+        test_diagnostics_render_error,
+        test_repl_session_persists_decls,
     ]
     failed = 0
     for t in tests:

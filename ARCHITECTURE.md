@@ -363,8 +363,9 @@ ledger:
   - { sha: 6d2adbb, date: 2026-05-16, version: v0.2.1, headline: "ARCHITECTURE.md · living architecture book", lines_added: 530, surface_added: [ARCHITECTURE.md], tests_total: 9 }
   - { sha: b4ac7ae, date: 2026-05-16, version: v0.3, headline: "effect primitives wired · live Ollama + fs · Refused short-circuit", lines_added: ~120, surface_added: [dream_test.numen, morning_brief.numen], surface_modified: [prims.py, runtime.py, checker.py], tests_total: 9, live_proof: "dream_test.numen runs end-to-end against Ollama huihui_ai/qwen3.5-abliterated:27b · 2445-byte artifact at /tmp/numen-dream-test-{ts}" }
   - { sha: 0e2e547, date: 2026-05-16, version: v0.3.1, headline: "architecture.html · single-page broadsheet rendering of ARCHITECTURE.md", lines_added: 642, surface_added: [docs/architecture.html], tests_total: 9 }
-  - { sha: TBD,     date: 2026-05-16, version: v0.4, headline: "pattern matching · sum types · constructors", lines_added: ~400, surface_added: [match_lit.numen, ctor_demo.numen, match_demo.numen], surface_modified: [ast.py, parser.py, runtime.py, checker.py, test_smoke.py], tests_total: 13, live_proof: "ctor_demo.numen prints stop/go/wait/99/7/got 123 · all match arms resolve correctly · Refused auto-promotes to Constructor for destructuring" }
-  # next: v0.5 LSP + REPL + diagnostics · target sha TBD
+  - { sha: d3fc60e, date: 2026-05-16, version: v0.4, headline: "pattern matching · sum types · constructors", lines_added: ~400, surface_added: [match_lit.numen, ctor_demo.numen, match_demo.numen], surface_modified: [ast.py, parser.py, runtime.py, checker.py, test_smoke.py], tests_total: 13, live_proof: "ctor_demo.numen prints stop/go/wait/99/7/got 123 · all match arms resolve correctly · Refused auto-promotes to Constructor for destructuring" }
+  - { sha: TBD,     date: 2026-05-16, version: v0.5, headline: "REPL · minimal-safe formatter · caret-pointer diagnostics", lines_added: ~500, surface_added: [repl.py, fmt.py, diagnostics.py], surface_modified: [cli.py, test_smoke.py], tests_total: 17, live_proof: "numen repl runs interactively · numen fmt is idempotent and preserves runnability · parse errors render with > line marker and source context" }
+  # next: v0.6 time-typed values + temporal queries · target sha TBD
 ```
 
 ---
