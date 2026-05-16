@@ -154,6 +154,16 @@ class Block:
     trailing_expr: "Expr | None"
 
 
+# ─── list literal (v1.1) ───
+
+
+@dataclass(slots=True, frozen=True)
+class ListLit:
+    """`[a, b, c]` — heterogeneous list literal."""
+
+    items: tuple["Expr", ...]
+
+
 # ─── patterns (v0.4) ───
 
 
@@ -211,7 +221,7 @@ class Match:
     arms: tuple[MatchArm, ...]
 
 
-Expr = Union[IntLit, StringLit, Ident, Path, Call, BinOp, Block, Match]
+Expr = Union[IntLit, StringLit, Ident, Path, Call, BinOp, Block, Match, ListLit]
 
 
 # ─── statements ───

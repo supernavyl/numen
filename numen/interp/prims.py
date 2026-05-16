@@ -72,6 +72,104 @@ def _prim_concat(a: Any, b: Any) -> str:
     return str(a) + str(b)
 
 
+# v1.1 string primitives ────────────────────────────────────────────
+
+
+def _prim_substr(s: Any, start: Any, end: Any) -> str | Refused:
+    try:
+        return str(s)[int(start) : int(end)]
+    except (TypeError, ValueError) as e:
+        return _refused("string.substr", f"bad args: {e}")
+
+
+def _prim_char_at(s: Any, i: Any) -> str | Refused:
+    try:
+        text = str(s)
+        idx = int(i)
+        if idx < 0 or idx >= len(text):
+            return _refused(
+                "string.char_at", f"index {idx} out of bounds for len {len(text)}"
+            )
+        return text[idx]
+    except (TypeError, ValueError) as e:
+        return _refused("string.char_at", f"bad args: {e}")
+
+
+def _prim_find_char(s: Any, c: Any, frm: Any = 0) -> int:
+    """Return first index of c in s starting at frm, or -1 if not found."""
+    try:
+        return str(s).find(str(c), int(frm))
+    except (TypeError, ValueError):
+        return -1
+
+
+def _prim_starts_with(s: Any, prefix: Any) -> bool:
+    return str(s).startswith(str(prefix))
+
+
+def _prim_is_digit(c: Any) -> bool:
+    text = str(c)
+    return len(text) == 1 and text.isdigit()
+
+
+def _prim_is_alpha(c: Any) -> bool:
+    text = str(c)
+    return len(text) == 1 and text.isalpha()
+
+
+# v1.1 list primitives ──────────────────────────────────────────────
+# A numen List value is a Python list. The runtime evaluates list literals
+# `[a, b, c]` to Python lists; primitives below operate on them.
+
+
+def _prim_list_empty() -> list:
+    return []
+
+
+def _prim_push(lst: Any, item: Any) -> list:
+    if not isinstance(lst, list):
+        return [item]
+    return lst + [item]
+
+
+def _prim_head(lst: Any) -> Any:
+    if not isinstance(lst, list) or not lst:
+        return _refused("list.head", "head of empty list")
+    return lst[0]
+
+
+def _prim_tail(lst: Any) -> Any:
+    if not isinstance(lst, list) or not lst:
+        return _refused("list.tail", "tail of empty list")
+    return lst[1:]
+
+
+def _prim_is_empty(lst: Any) -> bool:
+    if not isinstance(lst, list):
+        return False
+    return len(lst) == 0
+
+
+def _prim_list_length(lst: Any) -> int:
+    if not isinstance(lst, list):
+        return 0
+    return len(lst)
+
+
+def _prim_at(lst: Any, i: Any) -> Any:
+    try:
+        if not isinstance(lst, list):
+            return _refused("list.at", "not a list")
+        idx = int(i)
+        if idx < 0 or idx >= len(lst):
+            return _refused(
+                "list.at", f"index {idx} out of bounds for length {len(lst)}"
+            )
+        return lst[idx]
+    except (TypeError, ValueError) as e:
+        return _refused("list.at", f"bad args: {e}")
+
+
 def _prim_time_now() -> Any:
     """v0.6 · returns Datetime(iso) constructor, not a raw string."""
     from .time_values import prim_time_now
@@ -461,6 +559,21 @@ PRIMITIVES: dict[str, Primitive] = {
         _prim_phase_commit,
         _triple(caps=("fs.write",), budget={"gpu_seconds": 1}),
     ),
+    # v1.1 string primitives · pure, no caps.
+    "substr": Primitive("substr", _prim_substr, _triple()),
+    "char_at": Primitive("char_at", _prim_char_at, _triple()),
+    "find_char": Primitive("find_char", _prim_find_char, _triple()),
+    "starts_with": Primitive("starts_with", _prim_starts_with, _triple()),
+    "is_digit": Primitive("is_digit", _prim_is_digit, _triple()),
+    "is_alpha": Primitive("is_alpha", _prim_is_alpha, _triple()),
+    # v1.1 list primitives · pure.
+    "list_empty": Primitive("list_empty", _prim_list_empty, _triple()),
+    "push": Primitive("push", _prim_push, _triple()),
+    "head": Primitive("head", _prim_head, _triple()),
+    "tail": Primitive("tail", _prim_tail, _triple()),
+    "is_empty": Primitive("is_empty", _prim_is_empty, _triple()),
+    "list_length": Primitive("list_length", _prim_list_length, _triple()),
+    "at": Primitive("at", _prim_at, _triple()),
 }
 
 # Primitives that must NOT short-circuit on Refused arguments.

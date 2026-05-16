@@ -26,6 +26,7 @@ from .ast import (
     IntLit,
     Let,
     LetStmt,
+    ListLit,
     Match,
     MatchArm,
     ModuleDecl,
@@ -362,6 +363,17 @@ class Parser:
         if t.kind == TokKind.LBRACE:
             self._advance()
             return self._parse_block_after_lbrace()
+        if t.kind == TokKind.LBRACK:
+            self._advance()
+            items: list[Expr] = []
+            if self._peek().kind != TokKind.RBRACK:
+                items.append(self._parse_expr())
+                while self._match(TokKind.COMMA):
+                    if self._peek().kind == TokKind.RBRACK:
+                        break
+                    items.append(self._parse_expr())
+            self._expect(TokKind.RBRACK, "to close list literal")
+            return ListLit(items=tuple(items))
         raise ParseError(
             f"{self.filename}:{t.line}: expected expression, got {t.kind.name} {t.text!r}"
         )

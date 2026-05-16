@@ -21,6 +21,7 @@ from .checker import check
 from .diagnostics import render_error
 from .fmt import format_source, fmt_file
 from .lexer import lex, LexError
+from .lsp import serve as lsp_serve
 from .parser import parse, ParseError
 from .repl import repl as run_repl
 from .runtime import run_program
@@ -99,6 +100,10 @@ def cmd_repl(args: argparse.Namespace) -> int:
     return run_repl(constitution_path=Path(args.constitution).expanduser())
 
 
+def cmd_lsp(args: argparse.Namespace) -> int:
+    return lsp_serve(constitution_path=Path(args.constitution).expanduser())
+
+
 def main() -> None:
     p = argparse.ArgumentParser(
         prog="numen", description="numen coeffect-typed language"
@@ -126,6 +131,9 @@ def main() -> None:
 
     sp = sub.add_parser("repl", help="interactive REPL")
     sp.set_defaults(func=cmd_repl)
+
+    sp = sub.add_parser("lsp", help="run LSP server on stdio (for editors)")
+    sp.set_defaults(func=cmd_lsp)
 
     args = p.parse_args()
     sys.exit(args.func(args))

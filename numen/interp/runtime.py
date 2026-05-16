@@ -30,6 +30,7 @@ from .ast import (
     IntLit,
     Let,
     LetStmt,
+    ListLit,
     Match,
     MatchArm,
     PatCtor,
@@ -211,6 +212,8 @@ class Interpreter:
             return self._eval_call(e, env)
         if isinstance(e, Match):
             return self._eval_match(e, env)
+        if isinstance(e, ListLit):
+            return [self.eval_expr(item, env) for item in e.items]
         raise RuntimeError_(f"unsupported expression: {type(e).__name__}")
 
     # ─── sum-type / constructor support ───
@@ -243,6 +246,11 @@ class Interpreter:
     def _promote_refused(value: Any) -> Any:
         if isinstance(value, Refused):
             return Constructor(name="Refused", fields=(value,))
+        # v1.1: also promote Python bool → Constructor("True"/"False")
+        # so `match is_digit(c) { True => ..., False => ... }` works.
+        # bool MUST be checked before int (bool is a subclass of int).
+        if isinstance(value, bool):
+            return Constructor(name="True" if value else "False", fields=())
         return value
 
     def _match_pattern(self, pat: Pattern, value: Any, env: Env) -> bool:

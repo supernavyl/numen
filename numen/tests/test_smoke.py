@@ -239,6 +239,133 @@ def test_diagnostics_render_error() -> None:
     print("  ✓ test_diagnostics_render_error")
 
 
+def test_list_literal_and_primitives() -> None:
+    """v1.1 · [a,b,c] literal + head/tail/at/list_length."""
+    src = """
+fn run_demo() -> Nat
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let xs = [10, 20, 30, 40];
+  print(list_length(xs));
+  print(head(xs));
+  print(at(xs, 2));
+  print(at(tail(xs), 0));
+  list_length(xs)
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<list-prims>")
+    checked = check(prog)
+    assert checked.ok, f"check: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0, f"exit {code}: {err}"
+    expected = ["4", "10", "30", "20"]
+    for w in expected:
+        assert w in out, f"missing {w!r} in: {out!r}"
+    print("  ✓ test_list_literal_and_primitives")
+
+
+def test_string_primitives_substr_char_at() -> None:
+    """v1.1 · substr/char_at/find_char/is_digit produce correct results."""
+    src = """
+fn run_demo() -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print(substr("hello world", 6, 11));
+  print(char_at("abc", 2));
+  print(find_char("xyz", "z", 0));
+  match is_digit("5") {
+    True  => print("digit"),
+    False => print("not")
+  };
+  "done"
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<str-prims>")
+    checked = check(prog)
+    assert checked.ok, f"check: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0
+    for w in ["world", "c", "2", "digit"]:
+        assert w in out, f"missing {w!r}: {out!r}"
+    print("  ✓ test_string_primitives_substr_char_at")
+
+
+def test_self_host_lexer_proof() -> None:
+    """v1.1 · self-host proof · numen recursively scans digit prefix."""
+    src = """
+fn scan_digits(s: String, i: Nat) -> Nat
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match is_digit(char_at(s, i)) {
+    True       => scan_digits(s, i + 1),
+    False      => i,
+    Refused(_) => i,
+    _          => i
+  }
+}
+
+fn run_demo() -> Nat
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let n = scan_digits("12345abc", 0);
+  print(n);
+  n
+}
+
+run run_demo();
+"""
+    prog = parse(src, "<self-host>")
+    checked = check(prog)
+    assert checked.ok, f"check: {checked.errors}"
+    code, out, err = _run_checked(checked)
+    assert code == 0
+    assert "5" in out, f"scan should return 5: {out!r}"
+    print("  ✓ test_self_host_lexer_proof")
+
+
+def test_lsp_publishes_diagnostics() -> None:
+    """v1.1 · LSP server returns publishDiagnostics for a broken document."""
+    import json as _json
+    import subprocess as _subp
+
+    def frame(msg):
+        body = _json.dumps(msg).encode()
+        return f"Content-Length: {len(body)}\r\n\r\n".encode() + body
+
+    init = frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    initd = frame({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+    opened = frame(
+        {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {
+                "textDocument": {
+                    "uri": "file:///tmp/lsp-smoke.numen",
+                    "languageId": "numen",
+                    "version": 1,
+                    "text": "fn x(a: Nat) -> Nat { let y = a +  ; y }\nrun x(0);\n",
+                }
+            },
+        }
+    )
+    exitm = frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
+
+    proc = _subp.run(
+        ["/home/supernovyl/noesis/.venv/bin/python", "-m", "numen.interp.cli", "lsp"],
+        input=init + initd + opened + exitm,
+        capture_output=True,
+        timeout=15,
+    )
+    out = proc.stdout.decode()
+    assert "publishDiagnostics" in out, f"no publishDiagnostics in LSP output: {out!r}"
+    assert "expected expression" in out, f"parse error not surfaced: {out!r}"
+    print("  ✓ test_lsp_publishes_diagnostics")
+
+
 def test_or_else_handles_refused() -> None:
     """v0.7 · or_else substitutes a default value when the first arg is Refused."""
     src = """
@@ -274,8 +401,8 @@ fn run_demo() -> String
 {
   let r = fs_read("/tmp/numen-also-not-here-x99");
   match is_refused(r) {
-    1 => print("yes, refused"),
-    _ => print("no, ok")
+    True  => print("yes, refused"),
+    False => print("no, ok")
   };
   print(reason_of(r));
   "done"
@@ -288,9 +415,8 @@ run run_demo();
     assert checked.ok, f"check failed: {checked.errors}"
     code, out, err = _run_checked(checked)
     assert code == 0, f"exit {code}: stderr={err}"
-    # is_refused returns Python True · str(True) == "True" · match against int 1 won't hit
-    # but printing it works — `True` shows up in stdout
-    assert "True" in out or "yes" in out, f"is_refused output unexpected: {out!r}"
+    # v1.1 · bool auto-promotes to Constructor("True"/"False")
+    assert "yes, refused" in out, f"True branch missed: {out!r}"
     assert "file not found" in out, f"reason_of text missing: {out!r}"
     print("  ✓ test_is_refused_and_reason_of")
 
@@ -476,6 +602,10 @@ def main() -> int:
         test_or_else_handles_refused,
         test_is_refused_and_reason_of,
         test_refusal_chain_propagation_visible,
+        test_list_literal_and_primitives,
+        test_string_primitives_substr_char_at,
+        test_self_host_lexer_proof,
+        test_lsp_publishes_diagnostics,
     ]
     failed = 0
     for t in tests:
