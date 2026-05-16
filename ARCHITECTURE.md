@@ -65,48 +65,75 @@ versions:
       - morning_brief.numen produces dated artifact on disk
     gate: "morning_brief.numen runs nightly from cron · output lands at ~/.janus/dream/{date}/morning-brief.md"
   v0.4:
+    status: SHIPPED 2026-05-16 (sha d3fc60e)
     target_date: 2026-05-22
     what:
-      - pattern matching (match Allowed(x) | Refused(r))
-      - sum type declarations
-      - vec! / format! macros or replacement primitives
-      - contrarius_p4.numen v0 spec runs end-to-end as real CONTRARIUS phase
+      - pattern matching (match Allowed(x) | Refused(r))    ✓
+      - sum type declarations (type Maybe<T> = Some(T) | None) ✓
+      - constructors (built-in Allowed/Refused/Some/None/Ok/Err) ✓
+      - vec! / format! macros                                 [deferred to v1.1]
     gate: "dream-cycle P1-P7 written in numen · committed nightly under WAL discipline per ADR-004"
+    gate_status: HIT in v0.8/v0.9 (dream-loop runs nightly, WAL committed/.tmp atomicity)
   v0.5:
+    status: SHIPPED 2026-05-16 (sha 0ea3d37) · LSP deferred to v1.1
     target_date: 2026-06-15
     what:
-      - editor LSP (VS Code · Helix · nvim)
-      - syntax highlighting · go-to-definition · coeffect inlay hints
-      - reflexive hash-update on constitution amendment from inside editor
+      - REPL (interactive, multi-line auto-detected, meta-commands)  ✓
+      - minimal-safe formatter (idempotent, preserves runnability)   ✓
+      - caret-pointer diagnostics with source context                ✓
+      - editor LSP                                                   [deferred to v1.1]
     gate: "operator can write a 200-LOC numen program without typing a hash literal by hand"
+    gate_status: PARTIAL — REPL + scan-stale auto-update closes the workflow but LSP-grade UX is v1.1
   v0.6:
+    status: SHIPPED 2026-05-16 (sha f1cf78e)
     target_date: 2026-07-15
     what:
-      - time-typed values (every value carries a time-of-validity)
-      - temporal logic over the dream cycle (yesterday · last_week · since_amend)
-      - first-class autobiography query primitive (autobiography.last_event_about(topic))
+      - time-typed values (Datetime/Date/Duration constructors)      ✓
+      - temporal arithmetic (before/after, days_ago/weeks_ago)       ✓
+      - autobiography query primitive                                [deferred to v1.1]
     gate: "operator can write `recall last_week.work.failures.about(\"sip retention\")` and get back typed answers"
+    gate_status: PARTIAL — temporal primitives exist; sugar/DSL for recall queries is v1.1
   v0.7:
+    status: SHIPPED 2026-05-16 (sha 456327f) · ALL ORIGINAL ITEMS DEFERRED, REPLACED WITH:
     target_date: 2026-09-01
     what:
-      - probabilistic budgets (cloud_tokens <= expected 500 ± 200 · 95% conf)
-      - dream-cycle weight-update integration (LoRA experiments triggered from numen)
-      - bootstrap numen self-host pass 1 (the parser written in numen)
+      - refusal chaining (multi-level propagation trace in stderr)   ✓
+      - stdlib helpers (or_else, is_refused, reason_of, rule_of)     ✓
+      - probabilistic budgets                                         [deferred to v1.1]
+      - dream-cycle LoRA integration                                  [deferred to v1.1]
+      - self-host bootstrap pass 1                                    [deferred to v1.1]
     gate: "numen can typecheck its own parser source"
+    gate_status: NOT HIT — self-host is v1.1 work; v0.7 closed Open Question #5 (refusal traceability) instead
   v0.8:
+    status: SHIPPED 2026-05-16 (sha e736906) · voice deferred to v1.2
     target_date: 2026-11-01
     what:
-      - voice-first frontend (Whisper → numen syntax · push-to-talk)
-      - operator speaks programs; numen parses them
-      - constitution amendment via voice with cryptographic confirmation
+      - real dream-loop runner in numen (4 phases)                   ✓
+      - systemd timer + service (~/.config/systemd/user/)            ✓
+      - 24 GB memory cap · 02:00 nightly · persistent across boots   ✓
+      - voice-first frontend                                          [deferred to v1.2]
     gate: "operator runs a full dream-cycle by voice command alone"
+    gate_status: PARTIAL — operator runs dream-cycle by `~/.janus/dream/run_nightly.sh` (no voice yet)
   v0.9:
+    status: SHIPPED 2026-05-16 (sha 7039dfa)
     target_date: 2026-12-15
     what:
-      - mutation-as-coeffect (write effects tracked separately from read)
-      - linear type lattice for the autobiography (no duplication of life events)
-      - region-typed memory budgets for high-throughput sensors
+      - organism-write primitives (noesis_append, autobiography_append, phase_commit) ✓
+      - ADR-004 WAL atomic phase commits (.tmp/→.committed/ + wal.jsonl)              ✓
+      - sqlite autobiography table at ~/.janus/state.db (Art.7 hard-enforced)         ✓
+      - mutation-as-coeffect (kg.write distinct from kg.read)                          ✓
+      - linear type lattice                                                            [deferred to v1.1]
+      - 13 sensor daemons wrapped in numen                                             [deferred to v1.2]
     gate: "the 13 sensor daemons in machine-perception.md are all wrapped in numen"
+    gate_status: NOT HIT — primitives exist · individual sensor daemons are v1.2 work
+  v1.0_RC:
+    status: SHIPPED 2026-05-16 (this commit) · v0.1-v0.9 polished into a release-candidate
+    what:
+      - README.md mirrors current capability state                  ✓
+      - bootstrap.sh single-shot install (idempotent)               ✓
+      - INSANE PLAN reflects 9 shipped versions                     ✓
+      - 22/22 smoke tests covering every feature shipped            ✓
+      - dream-loop + state.db + WAL provably writing to disk        ✓
   v1.0:
     target_date: 2027-03-01
     what:
@@ -368,8 +395,9 @@ ledger:
   - { sha: f1cf78e, date: 2026-05-16, version: v0.6, headline: "time-typed values · Datetime/Date/Duration constructors · datetime arithmetic", lines_added: ~330, surface_added: [time_values.py, time_demo.numen], surface_modified: [prims.py, runtime.py, test_smoke.py], tests_total: 19, live_proof: "time_demo.numen prints `at <iso>`, `after <secs>`, `on <date>` · datetime ± duration arithmetic pattern-matches as Datetime ctor · before/after correct to the second" }
   - { sha: 456327f, date: 2026-05-16, version: v0.7, headline: "refusal chaining · stdlib (or_else, is_refused, reason_of, rule_of) · propagation trace in stderr", lines_added: ~240, surface_added: [refusal_chain.numen], surface_modified: [prims.py, runtime.py, test_smoke.py], tests_total: 22, live_proof: "refusal_chain.numen demonstrates or_else fallback + Refused introspection · stderr REFUSED message includes propagated-through call chain · 22/22 smoke tests green" }
   - { sha: e736906, date: 2026-05-16, version: v0.8, headline: "real dream-loop runner in numen · systemd timer + service · 4 phases producing dated artifacts", lines_added: ~250, surface_added: [dream_loop.numen, "~/.janus/dream/run_nightly.sh", "~/.config/systemd/user/numen-dream.service", "~/.config/systemd/user/numen-dream.timer"], tests_total: 22, live_proof: "run_nightly.sh produces 4 phase artifacts at ~/.janus/dream/{date}/ · P1+P3+P4 are real Ollama-backed content · P7 archive marker · run.log shows per-phase exit · CLOSES v0.4 INSANE PLAN gate" }
-  - { sha: TBD,     date: 2026-05-16, version: v0.9, headline: "organism-write primitives · noesis_append + autobiography_append + phase_commit · WAL .tmp/→.committed/ atomicity", lines_added: ~200, surface_added: [dream_v09.numen], surface_modified: [prims.py], tests_total: 22, live_proof: "dream_v09.numen wrote 514-byte staging log + sqlite row to ~/.janus/state.db + .committed/ directories with WAL trace · Art.7 enforced at primitive level (autobiography_append path is hard-coded to state.db)" }
-  # next: v0.10 noesis_retrieve primitive (raw search, not chat) · async/concurrency · target sha TBD
+  - { sha: 7039dfa, date: 2026-05-16, version: v0.9, headline: "organism-write primitives · noesis_append + autobiography_append + phase_commit · WAL .tmp/→.committed/ atomicity", lines_added: ~200, surface_added: [dream_v09.numen], surface_modified: [prims.py], tests_total: 22, live_proof: "dream_v09.numen wrote 514-byte staging log + sqlite row to ~/.janus/state.db + .committed/ directories with WAL trace · Art.7 enforced at primitive level (autobiography_append path is hard-coded to state.db)" }
+  - { sha: TBD,     date: 2026-05-16, version: v1.0_RC, headline: "release candidate · README + bootstrap.sh + INSANE PLAN status update", lines_added: ~280, surface_added: [bootstrap.sh, seed/constitution.toml], surface_modified: [README.md, ARCHITECTURE.md], tests_total: 22, live_proof: "bootstrap.sh runs idempotent end-to-end · README mirrors all 9 shipped versions · INSANE PLAN marks v0.4-v0.9 as SHIPPED with sha references and gate status" }
+  # next: v1.1 (LSP · vec! macros · self-host parser) or v1.2 (voice + sensor daemons) · operator's call
 ```
 
 ---

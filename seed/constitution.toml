@@ -1,0 +1,30 @@
+[meta]
+schema_version = 2
+operator = "supernovyl"
+ratified = "2026-05-16"
+last_amended = "2026-05-16"
+
+[Art.4_dream_loop_sole_writer]
+version = 2
+body = "The dream-loop is the sole process authorized to write to permanent memory\n(Qdrant chunks, Postgres dense vectors, NetworkX KG triples, episodic SQLite\nrows promoted past 24h) between 06:30 and 02:00 operator-awake hours.\nDaytime sensors append to staging logs only.\n\nAMENDMENT 2026-05-16: minor clarification.\n"
+hash = "87fc2405"
+
+[Art.5_no_streaming_archive]
+version = 1
+body = "PORTUNUS WARC archiver MUST NOT archive content from netflix.com, spotify.com,\nyoutube.com (logged-in operator account), or any other DRM-protected streaming\nURL. Operator override requires offline paper key + explicit per-domain unblock.\n"
+hash = "ec4c043a"
+
+[Art.6_no_cloud_during_dream]
+version = 1
+body = "The dream-loop (02:00-06:30) MUST NOT make cloud LLM calls. All consolidation,\ndistillation, autobiography, CONTRARIUS, and counterfactual generation runs on\nlocal models only (Ollama / SGLang on operator's hardware).\nThis protects the cloud_tokens economy meter and ensures dream-cycle determinism.\n"
+hash = "30475168"
+
+[Art.7_no_autobiography_outside_state_db]
+version = 1
+body = "The autobiography (running narrative of the operator's life as observed by the\norganism) MUST be stored ONLY in ~/.janus/state.db under the autobiography table.\nNO copy may be made to staging logs, JSONL exports, screenshots, or any external\nservice. The autobiography is the most sensitive operator data; access requires\nfs.read of the state.db file via JANUS dispatcher only.\n"
+hash = "c663b009"
+
+[Art.16_dream_phase_atomicity]
+version = 1
+body = "Dream-cycle phase commits use WAL + per-phase rename discipline (per ADR-004).\nA phase writes to ~/.janus/dream/{date}/{phase}.tmp/ and only renames to\n{phase}.committed/ on successful completion. Idempotent re-run on crash.\nStaging logs from day N are NEVER deleted by day N's dream cycle — only by\nday N+2, after day N+1 promoted successfully (48h rolling recovery window).\n"
+hash = "0462b5f2"

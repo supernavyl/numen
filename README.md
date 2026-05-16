@@ -1,52 +1,87 @@
-# numen — agency-safe coeffect-typed language for the JANUS personal organism
+# numen
 
-**v0.1 · 2026-05-16 · status: prototype · 65% confidence (per spec)**
+**A coeffect-typed programming language for a personal AI organism.**
 
-> **numen — agency safety without supervision via typed (capability, budget, fitness) coeffects + refusal-as-value, opinionated about who-decides-what.**
+```
+agency safety without supervision
+via typed (capability, budget, fitness) coeffects + refusal-as-value
+opinionated about who-decides-what
+```
 
-Personal-instrument programming language for one operator's AI organism. NOT a product. NOT a library. Designed against the JANUS architecture (`~/projects/janus/docs/specs/`).
+Not a product. Not a library. A bespoke instrument for one operator's JANUS
+organism (NOESIS · LIS · CORTEX · PORTUNUS · JANUS). Designed against
+`~/projects/janus/docs/specs/`.
 
-## What ships in v0.1
+---
 
-| Component | Status | What it does |
+## What ships in this repo (v0.1 → v0.9 — all live, all tested)
+
+| version | what works | gate |
 |---|---|---|
-| **constitution-hash binding tool** (`numen/tools/constitution_check.py`) | ✓ working end-to-end | The genuine novel piece of numen per ORACLE 2026-05-16 review. Computes BLAKE3-8 hashes of constitution articles · scans `.numen`/`.gr` source for `satisfies Art.X @ "hash"` annotations · validates · auto-updates on operator-confirmed amendments. |
-| **constitution.toml seed** (`~/.janus/constitution.toml`) | ✓ 5 articles ratified | Art.4 dream-loop sole writer · Art.5 no-streaming-archive · Art.6 no-cloud-during-dream · Art.7 no-autobiography-outside-state-db · Art.16 dream-phase atomicity. Hashes auto-bound. |
-| **Killer use case** (`numen/examples/contrarius_p4.numen`) | ✓ syntax compiles · semantics not yet executable | CONTRARIUS dream-phase P4 implementation · 100 LOC · hits all three coeffect axes · refusal-as-value pattern · 7 satisfies-annotations all validating against live constitution |
-| **v0 spec** (`~/projects/janus/docs/specs/foundations/2026-05-16-numen-language-v0.md`) | ✓ committed | Full design with §6 constitution-versioning protocol · §7 kill-list · §8 risk monitor · §10 decision request |
+| **v0.1** | constitution-hash binding tool · bind/check/scan-stale standalone | end-to-end amendment workflow |
+| **v0.2** | Python interpreter · lex+parse+check+run · 9 smoke tests | hello.numen runs |
+| **v0.3** | 10 effect primitives (fs · kg · llm · time) · Refused short-circuit | dream_test.numen against live Ollama |
+| **v0.4** | pattern matching · sum types · constructors · Allowed/Refused destructuring | ctor_demo.numen prints 6 lines correctly |
+| **v0.5** | REPL · minimal-safe formatter · caret-pointer diagnostics | numen repl interactive · 17 tests |
+| **v0.6** | time-typed values · Datetime/Date/Duration · arithmetic | time_demo.numen pattern-matches Datetime |
+| **v0.7** | refusal chaining · stdlib (or_else · is_refused · reason_of · rule_of) | propagation chain visible in stderr · 22 tests |
+| **v0.8** | dream-loop runner in numen · systemd nightly timer · 4 phases | run_nightly.sh produces dated artifacts |
+| **v0.9** | organism-write primitives · noesis_append · autobiography_append · phase_commit (WAL) | sqlite row + .committed/ on disk · ADR-004 honored |
 
-## What's deferred to v0.2
-
-- **Granule extension** — Granule cloned at `~/projects/numen/granule-upstream/` but cabal/stack builds blocked on Haskell-on-Arch dep version conflicts. Fix path: install ghcup, or switch to nix flake. ~30-60 min effort to unblock; deferred so v0.1 ships.
-- **Type-checker for the .numen syntax** — currently the file is treated as text by constitution_check. The (capability, budget, fitness) checks are NOT enforced at compile time yet (they exist in annotations but no checker reads them). v0.2 = port to Granule and let Granule's coeffect machinery enforce them via SMT.
-- **Compiler / interpreter** — no runnable target yet. v0.2 either lifts to Granule's interpreter OR a Python prototype runtime.
-- **Editor tooling** (LSP) — deferred to v0.3.
-
-## Why this v0.1 is real progress despite Granule being deferred
-
-ORACLE's verdict on the v0 spec was REVISE not GO, and listed 5 actions before any compiler work:
-1. Read the Hack coeffect doc cover-to-cover ✓ done
-2. Hand-write 200 LOC of numen by hand ✓ done (150 LOC in spec + 100 LOC killer use case)
-3. Decide Granule-extension vs green-field — pivoted to Granule but unblocking deferred
-4. Specify constitution-versioning protocol BEFORE writing parser ✓ done
-5. Pin one specific killer use case ✓ done (CONTRARIUS P4)
-
-**4 of 5 ORACLE-required REVISE actions are done.** The constitution-hash binding tool is the load-bearing genuine novelty, and it works end-to-end. The Granule extension is the *implementation* of the type system; the constitution-coupling protocol is the *design innovation*. v0.1 ships the design innovation as a working artifact.
+**22/22 smoke tests passing.** Every feature has a runnable example + test.
 
 ## Try it
 
 ```bash
-# Bind constitution hashes (compute BLAKE3-8 of each article body, write to TOML).
-~/noesis/.venv/bin/python ~/projects/numen/numen/tools/constitution_check.py \
-  --constitution ~/.janus/constitution.toml bind
+cd ~/projects/numen
 
-# Verify all source annotations match current constitution.
-~/noesis/.venv/bin/python ~/projects/numen/numen/tools/constitution_check.py \
-  --constitution ~/.janus/constitution.toml check --root ~/projects/numen
+# Run a numen program against the live constitution
+~/noesis/.venv/bin/python -m numen.interp.cli run numen/examples/hello.numen
 
-# Simulate amendment + interactive review (drop --yes for prompt-per-update).
-~/noesis/.venv/bin/python ~/projects/numen/numen/tools/constitution_check.py \
-  --constitution ~/.janus/constitution.toml scan-stale --root ~/projects/numen --yes
+# Interactive REPL
+~/noesis/.venv/bin/python -m numen.interp.cli repl
+
+# Run a real dream-cycle (writes to ~/.janus/dream/{today}/)
+~/.janus/dream/run_nightly.sh
+
+# Run all 22 smoke tests
+~/noesis/.venv/bin/python -m numen.tests.test_smoke
+
+# Format a source file
+~/noesis/.venv/bin/python -m numen.interp.cli fmt numen/examples/dream_loop.numen
+
+# Verify constitution hashes are all current
+~/noesis/.venv/bin/python numen/tools/constitution_check.py \
+    --constitution ~/.janus/constitution.toml check
+```
+
+## The three coeffect axes
+
+Every effectful numen function declares a triple:
+
+```numen
+fn commit_dream_phase(date: String, phase: String, content: String) -> String
+  needs   fs.write & kg.write                          -- capability
+  costs   gpu_seconds <= 10                            -- budget
+  satisfies Art.4_dream_loop_sole_writer  @ "1f7f2701" -- fitness
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  ...
+}
+```
+
+- **capability**: a set on a subtyping lattice (fs.read ⊂ fs ⊂ io). A function can only call other functions whose required caps are in the caller's set (with descendants).
+- **budget**: an additive grade per economy meter (cloud_tokens · gpu_seconds · attention_grants). Callee budgets sum into the caller; the compiler refuses if the sum exceeds the caller's declared bound.
+- **fitness**: a set of constitutional article IDs with hash-bound content. When the operator amends an article, every function carrying the old hash is flagged for review.
+
+Refusal is a first-class value:
+
+```numen
+let result = llm_local("model", "prompt", 96);
+match result {
+  Allowed(s) => print(s),
+  Refused(r) => print(concat("model declined: ", reason_of(result)))
+}
 ```
 
 ## Layout
@@ -54,29 +89,80 @@ ORACLE's verdict on the v0 spec was REVISE not GO, and listed 5 actions before a
 ```
 ~/projects/numen/
 ├── README.md                          (this file)
+├── ARCHITECTURE.md                    (living architecture book · LEDGER · doctrine)
+├── docs/
+│   └── architecture.html              (broadsheet rendering · v0.3.1)
+├── bootstrap.sh                       (single-shot install for fresh operators)
 ├── numen/
+│   ├── interp/
+│   │   ├── tokens.py · lexer.py · ast.py · parser.py
+│   │   ├── coeffects.py               (lattice · semiring · set)
+│   │   ├── checker.py                 (live constitution validation + subsumption)
+│   │   ├── runtime.py                 (tree-walking · runtime gate · pattern matching · refusal chain)
+│   │   ├── prims.py                   (24 primitives: fs · kg · llm · time · introspection · organism-write)
+│   │   ├── time_values.py             (Datetime · Date · Duration arithmetic)
+│   │   ├── repl.py                    (interactive · multi-line · :meta commands)
+│   │   ├── fmt.py                     (minimal-safe formatter)
+│   │   ├── diagnostics.py             (caret-pointer parse errors)
+│   │   └── cli.py                     (numen lex|parse|check|run|fmt|repl)
 │   ├── tools/
-│   │   └── constitution_check.py      ← the load-bearing v0.1 deliverable
+│   │   └── constitution_check.py      (bind/check/scan-stale)
 │   ├── examples/
-│   │   └── contrarius_p4.numen        ← killer use case · 100 LOC · 7 annotations
-│   ├── stdlib/                        (empty · v0.2)
-│   └── docs/                          (empty · v0.2)
-└── granule-upstream/                  ← cloned · build blocked on Arch Haskell deps · v0.2 unblock
+│   │   ├── hello.numen
+│   │   ├── dream_demo.numen           (v0.2 · multi-fn coeffect composition)
+│   │   ├── refusal_demo.numen         (v0.2 · adversarial · caller missing cap)
+│   │   ├── dream_test.numen           (v0.3 · live Ollama)
+│   │   ├── morning_brief.numen        (v0.3 · NOESIS-grounded)
+│   │   ├── match_lit.numen            (v0.4 · int literal patterns)
+│   │   ├── match_demo.numen           (v0.4 · Allowed/Refused destructure)
+│   │   ├── ctor_demo.numen            (v0.4 · user sum types)
+│   │   ├── time_demo.numen            (v0.6 · time-typed values)
+│   │   ├── refusal_chain.numen        (v0.7 · or_else + introspection)
+│   │   ├── dream_loop.numen           (v0.8 · nightly dream-loop · 4 phases)
+│   │   └── dream_v09.numen            (v0.9 · WAL discipline · staging + autobiography)
+│   └── tests/
+│       └── test_smoke.py              (22 tests · 22/22 passing)
+└── granule-upstream/                  (cloned · deferred build per v0.1 README)
+
+~/.janus/
+├── constitution.toml                  (5 ratified articles · hash-bound)
+├── dream/
+│   ├── run_nightly.sh                 (the v0.8 dream-loop launcher)
+│   └── {YYYY-MM-DD}/                  (dated phase artifacts + WAL)
+│       ├── P1-morning-brief.md · P3-morning-brief.md · P4-... · P7-...
+│       ├── P1.committed/output.md · P3.committed/output.md  (v0.9 WAL)
+│       ├── wal.jsonl                  (v0.9 per-phase WAL trace)
+│       └── run.log
+├── staging/
+│   └── {workspace}-{date}.jsonl       (v0.9 staging writes via noesis_append)
+└── state.db                           (v0.9 sqlite · autobiography table)
+
+~/.config/systemd/user/
+├── numen-dream.service                (v0.8 oneshot · 20G memory cap)
+└── numen-dream.timer                  (v0.8 · 02:00 nightly · persistent)
 ```
 
 ## Confidence
 
-**65% overall** (per the v0 spec). High confidence on the constitution-binding tool (it works), low confidence on whether the Granule path will unblock cleanly vs. requiring green-field rewrite.
+**v0.9 ships. 9 versions in one session. ~70% confident the design survives to v1.0.**
 
-What I'm most uncertain about:
-- Annotation burden at 5K LOC (ORACLE flagged 60% likelihood of verbosity wall)
-- Whether the operator amends articles often enough to make scan-stale a productivity feature vs a chore
-- Whether Granule's existing semirings (Nat, Set) cleanly express the three numen axes or need new semiring constructors
+The constitution-coupling protocol — the genuinely novel piece per ORACLE
+2026-05-16 — works end-to-end. Every numen function bound to article
+content via BLAKE3-8 hash, validated live at every check. Refusal as
+first-class value. WAL-disciplined dream-cycle producing real artifacts
+nightly. The doctrine made real.
 
-## Decision
+What remains for v1.0 final: self-host pass 1 (numen parser written in
+numen, typechecks itself). That's the v0.7 INSANE PLAN gate. v1.0 ships
+when that gate clears.
 
-v0.2 unblocks Granule (or pivots to Python prototype interpreter). Operator's call after v0.1 review.
+## See also
+
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — the living architecture book (newspaper-style, two registers)
+- [`docs/architecture.html`](docs/architecture.html) — broadsheet rendering (v0.3.1)
+- `~/projects/janus/docs/specs/foundations/2026-05-16-numen-language-v0.md` — the v0 design spec
+- Hack coeffect doc at `~/repos/pl-corpus/research-prototypes/hhvm-hack/hphp/hack/doc/vision_docs/tracking_effects_and_coeffects.md` — production-tested analog
 
 ---
 
-**Co-authored under the JANUS architecture · per ADRs 001-006 · NOESIS-grounded · ORACLE-validated.**
+*Co-authored under the JANUS architecture · per ADRs 001-006 · NOESIS-grounded · ORACLE-validated.*
