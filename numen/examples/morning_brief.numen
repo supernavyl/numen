@@ -1,0 +1,44 @@
+-- ~/projects/numen/numen/examples/morning_brief.numen
+-- v0.3 · First real numen program against live services.
+--
+-- Flow:
+--   1. kg_read  · query NOESIS for recent operator context
+--   2. llm_local · summarize via local Ollama
+--   3. fs_write · land a dated brief on disk
+--
+-- Each primitive declares its (cap, budget, fitness). The caller must
+-- subsume all of them. The constitution-hash on Art.4 is live-validated.
+
+fn build_prompt(context: String) -> String {
+  concat("Summarize the operator's recent activity in 3 sentences:\n\n", context)
+}
+
+fn brief_path() -> String {
+  concat("/home/supernovyl/.janus/dream/test/morning-brief-", time_now())
+}
+
+fn run_brief() -> String
+  needs kg.read & llm.cloud & llm.local & fs.write
+  costs gpu_seconds <= 240
+  costs cloud_tokens <= 2000
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print("morning_brief: asking NOESIS…");
+  let context = kg_read("rust ownership and borrow checker idioms", 1);
+  print("morning_brief: NOESIS answer length:");
+  print(len(context));
+
+  print("morning_brief: calling Ollama qwen3.5-abliterated:27b…");
+  let prompt = build_prompt(context);
+  let brief = llm_local("huihui_ai/qwen3.5-abliterated:27b", prompt, 256);
+  print("morning_brief: brief length:");
+  print(len(brief));
+
+  print("morning_brief: writing to disk…");
+  let path = fs_write(brief_path(), brief);
+  print("morning_brief: wrote ");
+  print(path);
+  path
+}
+
+run run_brief();

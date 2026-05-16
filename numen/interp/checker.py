@@ -88,14 +88,14 @@ def load_constitution_hashes(path: Path) -> dict[str, str]:
     return out
 
 
-# ─── primitive coeffect table ───
+# ─── primitive coeffect table (sourced from prims.py) ───
 #
-# Names known to the runtime + their declared coeffects. These act as "stubs"
-# for primitives like `print` that aren't user-defined.
+# The checker reads the same primitive registry the runtime uses.
+
+from .prims import PRIMITIVES as _PRIMITIVES
 
 PRIMITIVE_TRIPLES: dict[str, CoeffectTriple] = {
-    "print": CoeffectTriple.empty(),
-    "len": CoeffectTriple.empty(),
+    name: prim.triple for name, prim in _PRIMITIVES.items()
 }
 
 

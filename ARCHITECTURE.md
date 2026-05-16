@@ -360,7 +360,9 @@ commits:
 ledger:
   - { sha: 28b6075, date: 2026-05-15, version: v0.1, headline: "constitution-hash binding tool + killer use case", lines_added: ~600, surface_added: [constitution_check.py, contrarius_p4.numen, constitution.toml], tests_added: 0, tests_total: 0 }
   - { sha: 4c72a1a, date: 2026-05-16, version: v0.2, headline: "Python interpreter · lex+parse+check+run", lines_added: ~1400, surface_added: [tokens.py, lexer.py, ast.py, parser.py, coeffects.py, checker.py, runtime.py, cli.py, prims.py-stub, test_smoke.py, hello.numen, dream_demo.numen, refusal_demo.numen], tests_added: 9, tests_total: 9 }
-  # next: v0.3 effect-primitives wiring · target sha TBD
+  - { sha: 6d2adbb, date: 2026-05-16, version: v0.2.1, headline: "ARCHITECTURE.md · living architecture book", lines_added: 530, surface_added: [ARCHITECTURE.md], tests_total: 9 }
+  - { sha: TBD,     date: 2026-05-16, version: v0.3, headline: "effect primitives wired · live Ollama + fs · Refused short-circuit", lines_added: ~120, surface_added: [dream_test.numen, morning_brief.numen], surface_modified: [prims.py, runtime.py, checker.py], tests_total: 9, live_proof: "dream_test.numen runs end-to-end against Ollama huihui_ai/qwen3.5-abliterated:27b · 2445-byte artifact at /tmp/numen-dream-test-{ts}" }
+  # next: v0.4 pattern matching + sum-type destructuring · target sha TBD
 ```
 
 ---
@@ -412,9 +414,18 @@ interpreter:
     status:    stable
   prims.py:
     purpose:   "JANUS effect primitives (fs · kg · llm · time)"
-    lines:     220 (scaffolded · not wired)
+    lines:     255
     deps:      [coeffects, httpx]
-    status:    PENDING v0.3 wire-up
+    status:    wired in v0.3 · 10 primitives live · proof of life via dream_test.numen
+    primitives:
+      pure:    [print, len, concat, time_now]
+      fs:      [fs_read, fs_write, fs_exists]
+      kg:      [kg_read]              # uses NOESIS POST /v1/chat · implies llm.cloud
+      llm:     [llm_local, llm_cloud] # Ollama + Anthropic respectively
+    refused_propagation:
+      policy:  "Refused values short-circuit through primitive args"
+      callsite: "runtime._invoke_primitive checks args for Refused before invoking"
+      result:  "Refused bubbles unchanged · final RunStmt prints to stderr"
 tools:
   constitution_check.py:
     purpose:   "bind/check/scan-stale standalone"

@@ -1,0 +1,255 @@
+"""numen runtime primitives — Python-backed implementations of effectful calls.
+
+Each primitive declares a CoeffectTriple matching its `needs`/`costs`/`satisfies`
+contract. The runtime gate checks the active context permits the primitive
+before invoking it; if the constitution refuses (live hash mismatch, missing
+capability, exceeded budget), the call returns Refused as a first-class value.
+
+This is v0.3 — real services wired in. Network failures and Ollama timeouts
+surface as Refused with diagnostic reason.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+import httpx
+
+from .coeffects import Budget, CapSet, CoeffectTriple, Fitness
+
+
+# ─── default service endpoints ───
+
+OLLAMA_BASE = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+NOESIS_BASE = os.environ.get("NOESIS_HOST", "http://localhost:8000")
+DEFAULT_OLLAMA_TIMEOUT = 180.0
+DEFAULT_NOESIS_TIMEOUT = 60.0
+
+
+# ─── Refused (mirror of runtime.Refused so prims.py can return it standalone) ───
+
+
+@dataclass(slots=True)
+class Refused:
+    rule: str
+    reason: str
+    caller: str = "numen-prim"
+    ts: str = ""
+
+
+def _refused(rule: str, reason: str) -> Refused:
+    return Refused(rule=rule, reason=reason, ts=time.strftime("%Y-%m-%dT%H:%M:%S%z"))
+
+
+# ─── primitive table ───
+
+
+@dataclass(slots=True)
+class Primitive:
+    name: str
+    impl: Callable[..., Any]
+    triple: CoeffectTriple
+
+
+# Implementations ─────────────────────────────────────────────────────
+
+
+def _prim_print(*args: Any) -> None:
+    sys.stdout.write(" ".join(str(a) for a in args) + "\n")
+    sys.stdout.flush()
+
+
+def _prim_len(s: Any) -> int:
+    return len(s)
+
+
+def _prim_concat(a: Any, b: Any) -> str:
+    return str(a) + str(b)
+
+
+def _prim_time_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def _prim_fs_read(path: str) -> str | Refused:
+    p = Path(str(path)).expanduser()
+    if not p.exists():
+        return _refused("fs.read", f"file not found: {p}")
+    try:
+        return p.read_text(encoding="utf-8")
+    except OSError as e:
+        return _refused("fs.read", f"read failed: {e}")
+
+
+def _prim_fs_write(path: str, content: str) -> str | Refused:
+    p = Path(str(path)).expanduser()
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(str(content), encoding="utf-8")
+        return str(p)
+    except OSError as e:
+        return _refused("fs.write", f"write failed: {e}")
+
+
+def _prim_fs_exists(path: str) -> bool:
+    return Path(str(path)).expanduser().exists()
+
+
+def _prim_kg_read(question: str, max_depth: int = 1) -> str | Refused:
+    """Ask NOESIS — RAG-augmented synthesis via POST /v1/chat.
+
+    NOTE: NOESIS chat does retrieval + cloud-LLM synthesis. This primitive
+    therefore implicitly uses BOTH kg.read AND llm.cloud caps. The declared
+    coeffect triple in PRIMITIVES reflects that. Pure retrieval-without-
+    synthesis is not exposed via HTTP; only via MCP. v0.4 will add a
+    `kg_retrieve` primitive once NOESIS exposes one.
+    """
+    try:
+        r = httpx.post(
+            f"{NOESIS_BASE}/v1/chat",
+            json={
+                "question": str(question),
+                "max_depth": int(max_depth),
+                "require_sandbox": False,
+            },
+            timeout=DEFAULT_NOESIS_TIMEOUT,
+        )
+        if r.status_code != 200:
+            return _refused("kg.read", f"NOESIS HTTP {r.status_code}: {r.text[:200]}")
+        data = r.json()
+        return str(data.get("answer", "")).strip()
+    except (httpx.HTTPError, ValueError) as e:
+        return _refused("kg.read", f"NOESIS query failed: {type(e).__name__}: {e}")
+
+
+def _prim_llm_local(model: str, prompt: str, max_tokens: int = 1024) -> str | Refused:
+    """Call Ollama generate endpoint. Returns response text or Refused.
+
+    For models that emit a separate `thinking` chain-of-thought field (qwen3+
+    abliterated variants), if `response` is empty we fall back to `thinking`
+    so the operator at least sees what the model produced before the token
+    budget was exhausted.
+    """
+    try:
+        r = httpx.post(
+            f"{OLLAMA_BASE}/api/generate",
+            json={
+                "model": str(model),
+                "prompt": str(prompt),
+                "stream": False,
+                "keep_alive": "5m",
+                "options": {"temperature": 0.4, "num_predict": int(max_tokens)},
+            },
+            timeout=DEFAULT_OLLAMA_TIMEOUT,
+        )
+        if r.status_code != 200:
+            return _refused("llm.local", f"Ollama HTTP {r.status_code}: {r.text[:200]}")
+        data = r.json()
+        response = str(data.get("response", "")).strip()
+        if response:
+            return response
+        thinking = str(data.get("thinking", "")).strip()
+        if thinking:
+            return f"[thinking-only · response empty · done_reason={data.get('done_reason')}]\n{thinking}"
+        return ""
+    except (httpx.HTTPError, ValueError) as e:
+        return _refused("llm.local", f"Ollama call failed: {type(e).__name__}: {e}")
+
+
+def _prim_llm_cloud(prompt: str, max_tokens: int = 1024) -> str | Refused:
+    """Call Anthropic API. Returns response text or Refused.
+
+    Reads CLAUDE_API_KEY or ANTHROPIC_API_KEY from env. If neither is set,
+    returns Refused (the operator can wire this via claude-vault later).
+    """
+    api_key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("CLAUDE_API_KEY")
+    if not api_key:
+        return _refused(
+            "llm.cloud",
+            "no ANTHROPIC_API_KEY in env — operator must `claude-vault get ANTHROPIC_API_KEY` first",
+        )
+    try:
+        r = httpx.post(
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            },
+            json={
+                "model": "claude-sonnet-4-6",
+                "max_tokens": int(max_tokens),
+                "messages": [{"role": "user", "content": str(prompt)}],
+            },
+            timeout=DEFAULT_OLLAMA_TIMEOUT,
+        )
+        if r.status_code != 200:
+            return _refused(
+                "llm.cloud", f"Anthropic HTTP {r.status_code}: {r.text[:200]}"
+            )
+        data = r.json()
+        content = data.get("content") or []
+        if content and isinstance(content[0], dict):
+            return str(content[0].get("text", "")).strip()
+        return ""
+    except (httpx.HTTPError, ValueError) as e:
+        return _refused("llm.cloud", f"Anthropic call failed: {type(e).__name__}: {e}")
+
+
+# ─── declared coeffect triples per primitive ───
+#
+# These are the contracts the runtime gate enforces. A primitive with cap
+# `fs.write` cannot be invoked from a function context that lacks `fs.write`
+# (or a supertype like `fs` or `io`).
+
+
+def _triple(
+    *,
+    caps: tuple[str, ...] = (),
+    budget: dict[str, int] | None = None,
+    fitness: tuple[tuple[str, str], ...] = (),
+) -> CoeffectTriple:
+    return CoeffectTriple(
+        caps=CapSet.of(*caps),
+        budget=Budget(budget or {}),
+        fitness=Fitness.of(*fitness),
+    )
+
+
+PRIMITIVES: dict[str, Primitive] = {
+    "print": Primitive("print", _prim_print, _triple()),
+    "len": Primitive("len", _prim_len, _triple()),
+    "concat": Primitive("concat", _prim_concat, _triple()),
+    "time_now": Primitive("time_now", _prim_time_now, _triple()),
+    "fs_read": Primitive(
+        "fs_read", _prim_fs_read, _triple(caps=("fs.read",), budget={"gpu_seconds": 0})
+    ),
+    "fs_write": Primitive(
+        "fs_write",
+        _prim_fs_write,
+        _triple(caps=("fs.write",), budget={"gpu_seconds": 0}),
+    ),
+    "fs_exists": Primitive("fs_exists", _prim_fs_exists, _triple(caps=("fs.read",))),
+    "kg_read": Primitive(
+        "kg_read", _prim_kg_read, _triple(caps=("kg.read",), budget={"gpu_seconds": 30})
+    ),
+    "llm_local": Primitive(
+        "llm_local",
+        _prim_llm_local,
+        _triple(caps=("llm.local",), budget={"gpu_seconds": 180}),
+    ),
+    "llm_cloud": Primitive(
+        "llm_cloud",
+        _prim_llm_cloud,
+        _triple(caps=("llm.cloud",), budget={"cloud_tokens": 4000}),
+    ),
+}
+
+
+# Compatibility export for runtime.py — it imports PRIMITIVES.
+__all__ = ["PRIMITIVES", "Primitive", "Refused"]

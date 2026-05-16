@@ -40,18 +40,11 @@ from .checker import (
     _convert_sig,
 )
 from .coeffects import CapSet, CoeffectTriple
+from .prims import PRIMITIVES, Primitive, Refused
 
 
 class RuntimeError_(Exception):
     pass
-
-
-@dataclass(slots=True)
-class Refused:
-    rule: str
-    reason: str
-    caller: str
-    ts: str = ""
 
 
 @dataclass(slots=True)
@@ -75,34 +68,11 @@ class Env:
         return Env(parent=self)
 
 
-# ─── primitive registry ───
+# ─── primitive registry (sourced from prims.py) ───
 #
-# Each primitive has a Python implementation + a declared CoeffectTriple. The
-# runtime gate checks that the active context permits the primitive's caps and
-# debits the budget. If the constitution refuses, the call returns Refused.
-
-
-@dataclass(slots=True)
-class Primitive:
-    name: str
-    impl: Callable[..., Any]
-    triple: CoeffectTriple
-
-
-def _prim_print(*args: Any) -> Any:
-    sys.stdout.write(" ".join(str(a) for a in args) + "\n")
-    sys.stdout.flush()
-    return None
-
-
-def _prim_len(s: Any) -> int:
-    return len(s)
-
-
-PRIMITIVES: dict[str, Primitive] = {
-    "print": Primitive("print", _prim_print, CoeffectTriple.empty()),
-    "len": Primitive("len", _prim_len, CoeffectTriple.empty()),
-}
+# The single source of truth for primitives is `numen.interp.prims`. Both the
+# checker (for static coeffect subsumption) and the runtime (for dispatch +
+# runtime gate) read the same registry.
 
 
 # ─── interpreter ───
@@ -233,6 +203,15 @@ class Interpreter:
         named: dict[str, Any],
         env: Env,
     ) -> Any:
+        # Short-circuit Refused propagation: if any argument is Refused, the
+        # primitive returns that Refused unchanged. This lets a single Refused
+        # bubble up the call chain without crashing the runtime.
+        for a in positional:
+            if isinstance(a, Refused):
+                return a
+        for v in named.values():
+            if isinstance(v, Refused):
+                return v
         prim = PRIMITIVES[name]
         self._check_runtime_gate(callee_name=name, callee_triple=prim.triple)
         return prim.impl(*positional, **named)
@@ -244,6 +223,13 @@ class Interpreter:
         named: dict[str, Any],
         env: Env,
     ) -> Any:
+        # Short-circuit Refused — same propagation policy as primitives.
+        for a in positional:
+            if isinstance(a, Refused):
+                return a
+        for v in named.values():
+            if isinstance(v, Refused):
+                return v
         fn = self.checked.fn_table[name]
         if fn.body is None:
             # Primitive declaration only — the runtime has no implementation for

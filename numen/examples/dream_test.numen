@@ -1,0 +1,35 @@
+-- ~/projects/numen/numen/examples/dream_test.numen
+-- v0.3 · proof-of-life: Ollama + fs_write end-to-end through the runtime gate.
+--
+-- This is the SMALLEST numen program that does real I/O. It demonstrates:
+--   - llm.local primitive talking to live Ollama on :11434
+--   - fs.write primitive writing a real file
+--   - capability subsumption (caller has llm.local & fs.write)
+--   - budget composition (Ollama call + write together within 200s gpu_seconds)
+--   - constitution fitness for the dream-loop article
+
+fn artifact_path() -> String {
+  concat("/tmp/numen-dream-test-", time_now())
+}
+
+fn run_dream_test() -> String
+  needs llm.local & fs.write
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print("dream_test: invoking local model…");
+  let answer = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "In one short sentence: what is the primary virtue of typed coeffects?",
+    512
+  );
+  print("dream_test: model replied:");
+  print(answer);
+
+  let path = fs_write(artifact_path(), answer);
+  print("dream_test: wrote artifact to");
+  print(path);
+  path
+}
+
+run run_dream_test();
