@@ -224,6 +224,117 @@ def _triple(
     )
 
 
+def _prim_noesis_append(workspace: str, text: str) -> str | Refused:
+    """v0.9 · append a staging-log entry under ~/.janus/staging/<workspace>-{date}.jsonl.
+
+    This is the kg.write primitive. Per ADR-004, staging logs are the ONLY
+    daytime writes; promotion to permanent NOESIS happens at dream-cycle P2.
+    The primitive only handles the append; promotion is a separate primitive
+    that the dream-loop invokes.
+    """
+    import datetime as _dt
+    import json as _json
+
+    date = _dt.date.today().isoformat()
+    staging_dir = Path.home() / ".janus" / "staging"
+    try:
+        staging_dir.mkdir(parents=True, exist_ok=True)
+        target = staging_dir / f"{workspace}-{date}.jsonl"
+        record = {
+            "ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+            "workspace": str(workspace),
+            "text": str(text),
+        }
+        with target.open("a", encoding="utf-8") as f:
+            f.write(_json.dumps(record, ensure_ascii=False) + "\n")
+        return str(target)
+    except OSError as e:
+        return _refused("kg.write", f"staging append failed: {e}")
+
+
+def _prim_autobiography_append(entry: str) -> str | Refused:
+    """v0.9 · append to ~/.janus/state.db autobiography table.
+
+    Implements Art.7 (no autobiography outside state.db) by ALWAYS writing
+    only to the canonical path. The path is hard-coded, not parameterizable.
+    """
+    import datetime as _dt
+    import sqlite3 as _sqlite
+
+    db_path = Path.home() / ".janus" / "state.db"
+    try:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = _sqlite.connect(str(db_path))
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS autobiography "
+                "(ts TEXT NOT NULL, entry TEXT NOT NULL)"
+            )
+            ts = _dt.datetime.now(_dt.timezone.utc).isoformat()
+            conn.execute(
+                "INSERT INTO autobiography (ts, entry) VALUES (?, ?)",
+                (ts, str(entry)),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return str(db_path)
+    except (OSError, _sqlite.Error) as e:
+        return _refused("autobiography.append", f"autobiography write failed: {e}")
+
+
+def _prim_phase_commit(date: str, phase: str, content: str) -> str | Refused:
+    """v0.9 · ADR-004 WAL-discipline: write to {phase}.tmp/ then rename.
+
+    Implements the atomic phase commit per ADR-004. Each dream-cycle phase
+    calls this to land its output. Idempotent re-run is supported because
+    the .tmp/ stage is always recreatable; only the final rename is atomic.
+    """
+    import shutil as _shutil
+
+    dream_dir = Path.home() / ".janus" / "dream" / str(date)
+    tmp_dir = dream_dir / f"{phase}.tmp"
+    committed_dir = dream_dir / f"{phase}.committed"
+    try:
+        if committed_dir.exists():
+            # Already committed today · idempotent re-run is a no-op
+            return str(committed_dir)
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        (tmp_dir / "output.md").write_text(str(content), encoding="utf-8")
+        # Append a WAL entry · prior phases' WAL must already exist
+        wal_path = dream_dir / "wal.jsonl"
+        import json as _json
+        import datetime as _dt
+
+        with wal_path.open("a", encoding="utf-8") as f:
+            f.write(
+                _json.dumps(
+                    {
+                        "ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                        "phase": str(phase),
+                        "action": "tmp_written",
+                    }
+                )
+                + "\n"
+            )
+        # Atomic rename
+        _shutil.move(str(tmp_dir), str(committed_dir))
+        with wal_path.open("a", encoding="utf-8") as f:
+            f.write(
+                _json.dumps(
+                    {
+                        "ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                        "phase": str(phase),
+                        "action": "committed",
+                    }
+                )
+                + "\n"
+            )
+        return str(committed_dir)
+    except OSError as e:
+        return _refused("dream.phase_commit", f"phase commit failed: {e}")
+
+
 def _prim_is_refused(x: Any) -> bool:
     """True iff x is a Refused (the Python dataclass) OR Constructor('Refused', ...)."""
     from .runtime import Constructor
@@ -334,6 +445,22 @@ PRIMITIVES: dict[str, Primitive] = {
     "or_else": Primitive("or_else", _prim_or_else, _triple()),
     "reason_of": Primitive("reason_of", _prim_reason_of, _triple()),
     "rule_of": Primitive("rule_of", _prim_rule_of, _triple()),
+    # v0.9 organism-write primitives · staging logs · autobiography · WAL phase commits.
+    "noesis_append": Primitive(
+        "noesis_append",
+        _prim_noesis_append,
+        _triple(caps=("kg.write",), budget={"gpu_seconds": 1}),
+    ),
+    "autobiography_append": Primitive(
+        "autobiography_append",
+        _prim_autobiography_append,
+        _triple(caps=("fs.write",), budget={"gpu_seconds": 1}),
+    ),
+    "phase_commit": Primitive(
+        "phase_commit",
+        _prim_phase_commit,
+        _triple(caps=("fs.write",), budget={"gpu_seconds": 1}),
+    ),
 }
 
 # Primitives that must NOT short-circuit on Refused arguments.

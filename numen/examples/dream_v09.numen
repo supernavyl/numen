@@ -1,0 +1,76 @@
+-- ~/projects/numen/numen/examples/dream_v09.numen
+-- v0.9 · dream-loop with proper WAL discipline + staging + autobiography.
+--
+-- Demonstrates the three v0.9 primitives:
+--   noesis_append         · staging log append (kg.write)
+--   autobiography_append  · sqlite write to ~/.janus/state.db (fs.write)
+--   phase_commit          · atomic .tmp/ → .committed/ per ADR-004
+--
+-- Together these complete the dream-cycle's "permanent memory" leg.
+-- Reads via kg_read are deferred to v0.10 (needs an HTTP retrieval primitive
+-- in NOESIS that doesn't go through the chat endpoint).
+
+fn p1_distill(date: String) -> String
+  needs llm.local & kg.write & fs.write
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  print("P1 · distillation");
+  let summary = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "Summarize today's operator activity in one sentence.",
+    96
+  );
+  let safe = or_else(summary, "no model summary available");
+  -- stage into the kg
+  let staged = noesis_append("dream-p1", safe);
+  print(concat("  staged ", staged));
+  -- atomic phase commit per ADR-004
+  let committed = phase_commit(date, "P1", safe);
+  print(concat("  committed ", committed));
+  committed
+}
+
+fn p3_autobiography(date: String) -> String
+  needs llm.local & fs.write
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+{
+  print("P3 · autobiography ghostwriter");
+  let entry = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "One sentence biographical note about today's operator.",
+    64
+  );
+  let safe = or_else(entry, "autobiography unavailable");
+  -- HARD-CODED to state.db · Art.7 enforced by the primitive's design
+  let db = autobiography_append(safe);
+  print(concat("  appended to ", db));
+  -- also commit the brief atomically
+  let committed = phase_commit(date, "P3", safe);
+  print(concat("  committed ", committed));
+  committed
+}
+
+fn run_dream_v09() -> String
+  needs llm.local & kg.write & fs.write
+  costs gpu_seconds <= 500
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  let d = today();
+  match d {
+    Date(iso) => {
+      print(concat("=== dream v0.9 for ", iso));
+      p1_distill(iso);
+      p3_autobiography(iso);
+      concat("dream-v09 done: ", iso)
+    },
+    _ => "could not determine date"
+  }
+}
+
+run run_dream_v09();
