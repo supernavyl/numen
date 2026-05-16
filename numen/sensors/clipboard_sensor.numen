@@ -1,0 +1,23 @@
+-- ~/projects/numen/numen/sensors/clipboard_sensor.numen
+-- v1.4 · clipboard sensor daemon.
+--
+-- Single-poll · reads current clipboard · writes to staging log.
+-- Compose with a systemd timer (e.g. */5 minutes) to make it periodic.
+
+fn tick() -> String
+  needs fs.read & kg.write
+  costs gpu_seconds <= 2
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let clip = clipboard_now();
+  match clip {
+    Refused(_) => "(clipboard unavailable)",
+    _ => {
+      let staged = noesis_append("clipboard-sensor", clip);
+      print(concat("clipboard → ", staged));
+      staged
+    }
+  }
+}
+
+run tick();

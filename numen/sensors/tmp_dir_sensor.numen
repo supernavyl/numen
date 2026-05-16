@@ -1,0 +1,25 @@
+-- ~/projects/numen/numen/sensors/tmp_dir_sensor.numen
+-- v1.4 · /tmp file-count sensor daemon.
+--
+-- Records current file count in /tmp. Compose with a systemd timer (e.g.
+-- */5 minutes) for fs activity tracking.
+
+fn tick() -> String
+  needs fs.read & kg.write
+  costs gpu_seconds <= 2
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let snap = fs_watch_snapshot("/tmp");
+  match snap {
+    Refused(_) => "(fs unavailable)",
+    _ => {
+      let n = list_length(snap);
+      let msg = concat("/tmp file count: ", n);
+      let staged = noesis_append("fs-sensor", msg);
+      print(concat("fs → ", staged));
+      staged
+    }
+  }
+}
+
+run tick();

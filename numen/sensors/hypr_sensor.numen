@@ -1,0 +1,29 @@
+-- ~/projects/numen/numen/sensors/hypr_sensor.numen
+-- v1.4 · Hyprland active-window sensor daemon.
+--
+-- Records (class, title) of the current focused window. Compose with a
+-- systemd timer (e.g. */1 minutes) for active-window timeline reconstruction.
+
+fn describe(w: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  match w {
+    Window(cls, title, addr) => concat(cls, concat(" :: ", title)),
+    Refused(_)               => "(no active window)",
+    _                        => "(unknown)"
+  }
+}
+
+fn tick() -> String
+  needs proc.spawn & kg.write
+  costs gpu_seconds <= 2
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let w = hypr_active_window();
+  let summary = describe(w);
+  let staged = noesis_append("hypr-sensor", summary);
+  print(concat("hypr → ", staged));
+  staged
+}
+
+run tick();

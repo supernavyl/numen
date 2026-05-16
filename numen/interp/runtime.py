@@ -16,6 +16,14 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+# v1.4: each numen function call adds ~15-20 Python frames (eval_expr → eval_block →
+# eval_match → eval_expr → _eval_call → _invoke_user → _eval_block → ...). The
+# default Python limit of 1000 only allows ~50 numen-level recursions, which is
+# too tight for self-host workloads (lexers, parsers tokenizing real source).
+# Bump to 20000 — enough for ~1000-deep numen recursion which covers any
+# realistic self-host workload at the v1.4 grammar scope.
+sys.setrecursionlimit(20000)
+
 from .ast import (
     BinOp,
     Block,
@@ -322,12 +330,15 @@ class Interpreter:
             fields = tuple(positional) + tuple(named.values())
             return Constructor(name=callee, fields=fields)
 
+        # User-defined functions shadow primitives. This matches Python semantics:
+        # if the operator declares `fn at(...)`, their definition wins over the
+        # `at` list-index primitive. The constitution check still enforces the
+        # user's declared coeffects.
+        if callee in self.checked.fn_table:
+            return self._invoke_user(callee, positional, named, env)
         # Primitive path
         if callee in PRIMITIVES:
             return self._invoke_primitive(callee, positional, named, env)
-        # User-defined function path
-        if callee in self.checked.fn_table:
-            return self._invoke_user(callee, positional, named, env)
         raise RuntimeError_(f"unknown function: {callee}")
 
     # ─── dispatch ───

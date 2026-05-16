@@ -1,0 +1,27 @@
+-- ~/projects/numen/numen/sensors/autobiography_writer.numen
+-- v1.4 · periodic autobiography entry generator.
+--
+-- Calls local LLM for a one-line autobiographical note about right-now.
+-- Writes to ~/.janus/state.db autobiography table via the autobiography_append
+-- primitive (Art.7-enforced).
+--
+-- Compose with a systemd timer (e.g. */60 minutes) for hourly entries.
+
+fn tick() -> String
+  needs llm.local & fs.write
+  costs gpu_seconds <= 200
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+{
+  let note = llm_local(
+    "huihui_ai/qwen3.5-abliterated:27b",
+    "One sentence: what is the operator likely doing right now?",
+    64
+  );
+  let safe = or_else(note, "autobiography note unavailable");
+  let db = autobiography_append(safe);
+  print(concat("autobiography → ", db));
+  db
+}
+
+run tick();

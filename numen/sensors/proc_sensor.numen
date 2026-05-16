@@ -1,0 +1,25 @@
+-- ~/projects/numen/numen/sensors/proc_sensor.numen
+-- v1.4 · running-process snapshot via /proc.
+--
+-- Snapshots /proc (the kernel's process table view) and writes the file
+-- count to the staging log. Useful as a coarse activity-level heuristic.
+
+fn tick() -> String
+  needs fs.read & kg.write
+  costs gpu_seconds <= 2
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  let snap = fs_watch_snapshot("/proc");
+  match snap {
+    Refused(_) => "(proc unavailable)",
+    _ => {
+      let n = list_length(snap);
+      let msg = concat("/proc entries: ", n);
+      let staged = noesis_append("proc-sensor", msg);
+      print(concat("proc → ", staged));
+      staged
+    }
+  }
+}
+
+run tick();
