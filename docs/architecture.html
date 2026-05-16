@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>numen · the architecture book</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  /* ─── reset + base ─────────────────────────────────────────── */
+  *,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink:        #1a1410;
+    --paper:      #f4ede0;
+    --paper-soft: #ecdfc9;
+    --rule:       #2b1f15;
+    --red:        #8b1a1a;
+    --ink-soft:   #4a3f33;
+    --ink-faint:  #6b5d4d;
+    --mono:       "JetBrains Mono","SF Mono","Monaco","Consolas",ui-monospace,monospace;
+    --serif:      "EB Garamond","Garamond","Times New Roman",serif;
+    --display:    "Playfair Display","EB Garamond",Garamond,serif;
+    --sans:       "Inter","SF Pro Text",ui-sans-serif,system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink:        #f4ede0;
+      --paper:      #14110d;
+      --paper-soft: #1f1a14;
+      --rule:       #b8a98e;
+      --red:        #d65a5a;
+      --ink-soft:   #c8bba6;
+      --ink-faint:  #8c7d6b;
+    }
+  }
+  html { background: var(--paper); }
+  body {
+    color: var(--ink); font-family: var(--serif); font-size: 18px;
+    line-height: 1.55; max-width: 1100px; margin: 0 auto;
+    padding: 32px 28px 64px; font-variant-ligatures: common-ligatures;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* ─── masthead ─────────────────────────────────────────────── */
+  .masthead {
+    border-top: 3px solid var(--rule); border-bottom: 3px solid var(--rule);
+    padding: 24px 0 18px; text-align: center; margin-bottom: 32px;
+  }
+  .masthead .super {
+    font-family: var(--sans); font-size: 11px; letter-spacing: 0.32em;
+    text-transform: uppercase; color: var(--ink-faint); margin-bottom: 6px;
+  }
+  .masthead h1 {
+    font-family: var(--display); font-weight: 900; font-size: clamp(48px, 9vw, 96px);
+    line-height: 0.95; letter-spacing: -0.02em; margin: 4px 0 6px;
+  }
+  .masthead .sub {
+    font-family: var(--serif); font-style: italic; font-size: 20px;
+    color: var(--ink-soft); margin-top: 2px;
+  }
+  .masthead .meta {
+    font-family: var(--mono); font-size: 11px; color: var(--ink-faint);
+    margin-top: 14px; letter-spacing: 0.04em;
+  }
+
+  /* ─── dateline + section heads ─────────────────────────────── */
+  .dateline {
+    font-family: var(--sans); font-size: 11px; letter-spacing: 0.28em;
+    text-transform: uppercase; color: var(--ink-faint);
+    border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin: 48px 0 12px;
+    display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+  }
+  h2 {
+    font-family: var(--display); font-weight: 700; font-size: clamp(28px, 4vw, 44px);
+    line-height: 1.05; letter-spacing: -0.01em; margin: 6px 0 14px;
+  }
+  h2 .num {
+    color: var(--red); font-family: var(--display); font-weight: 900;
+    margin-right: 14px; font-size: 0.65em; vertical-align: 0.15em;
+  }
+  h3 {
+    font-family: var(--display); font-weight: 600; font-size: 24px;
+    margin: 28px 0 10px; letter-spacing: -0.005em;
+  }
+  h4 {
+    font-family: var(--sans); text-transform: uppercase;
+    font-size: 12px; letter-spacing: 0.16em; color: var(--ink-faint);
+    margin: 18px 0 6px;
+  }
+
+  /* ─── prose + lead-in ──────────────────────────────────────── */
+  p { margin: 0 0 14px; max-width: 72ch; }
+  .lead {
+    font-size: 22px; line-height: 1.4; max-width: 70ch;
+    margin-bottom: 24px; color: var(--ink-soft); font-style: italic;
+  }
+  .lead::first-letter {
+    font-family: var(--display); font-weight: 900; float: left;
+    font-size: 64px; line-height: 0.85; padding: 6px 10px 0 0; color: var(--red);
+  }
+  blockquote {
+    border-left: 3px solid var(--red); padding: 6px 0 6px 18px;
+    margin: 18px 0; font-style: italic; color: var(--ink-soft);
+    max-width: 64ch;
+  }
+  ol, ul { margin: 8px 0 14px 24px; max-width: 70ch; }
+  li { margin: 4px 0; }
+  strong { font-weight: 700; }
+  em { font-style: italic; }
+  a { color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
+
+  /* ─── columns (newspaper) ──────────────────────────────────── */
+  .cols-2 { column-count: 2; column-gap: 32px; column-rule: 1px solid var(--ink-faint); }
+  @media (max-width: 720px) { .cols-2 { column-count: 1; } }
+
+  /* ─── code blocks ──────────────────────────────────────────── */
+  pre, code {
+    font-family: var(--mono); font-size: 13px; font-variant-ligatures: none;
+  }
+  pre {
+    background: var(--paper-soft); border-left: 2px solid var(--ink);
+    padding: 14px 16px; margin: 14px 0; line-height: 1.45;
+    overflow-x: auto; max-width: 100%;
+  }
+  pre.diagram { background: var(--paper); border-left: none; padding: 8px 0; }
+  code {
+    background: var(--paper-soft); padding: 1px 5px;
+    border-radius: 2px; font-size: 0.85em;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+
+  /* ─── ai-register frontmatter blocks ───────────────────────── */
+  .ai-block {
+    background: var(--paper-soft); border: 1px solid var(--ink-faint);
+    padding: 14px 18px; margin: 16px 0;
+    font-family: var(--mono); font-size: 12px; line-height: 1.5;
+    position: relative; max-width: 100%;
+  }
+  .ai-block::before {
+    content: "AI REGISTER"; position: absolute; top: -10px; left: 14px;
+    background: var(--paper); padding: 0 8px;
+    font-family: var(--sans); font-size: 9px; letter-spacing: 0.22em;
+    color: var(--red); font-weight: 700;
+  }
+  .ai-block pre { background: transparent; border: none; padding: 0; margin: 0; }
+
+  /* ─── tables (modules, ledger) ─────────────────────────────── */
+  table {
+    border-collapse: collapse; width: 100%; margin: 14px 0;
+    font-family: var(--mono); font-size: 12px;
+  }
+  th, td {
+    text-align: left; padding: 8px 10px; vertical-align: top;
+    border-bottom: 1px solid var(--ink-faint);
+  }
+  th {
+    background: var(--paper-soft); font-family: var(--sans);
+    text-transform: uppercase; font-size: 10px; letter-spacing: 0.16em;
+    border-bottom: 2px solid var(--rule); white-space: nowrap;
+  }
+  td.sha { color: var(--red); font-weight: 700; }
+  td.status-shipped { color: var(--red); }
+  td.status-pending { color: var(--ink-faint); }
+
+  /* ─── decorative ───────────────────────────────────────────── */
+  .rule-thick { border-top: 3px solid var(--rule); margin: 32px 0 18px; }
+  .rule-thin  { border-top: 1px solid var(--ink-faint); margin: 20px 0; }
+  .pull {
+    font-family: var(--display); font-size: 26px; line-height: 1.2;
+    color: var(--red); font-style: italic; font-weight: 600;
+    border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink);
+    padding: 16px 0; margin: 28px 0; max-width: 60ch;
+  }
+  .pull::before { content: "“"; font-size: 1.6em; line-height: 0; vertical-align: -0.2em; margin-right: 4px; }
+  .pull::after  { content: "”"; font-size: 1.6em; line-height: 0; vertical-align: -0.4em; margin-left: 4px; }
+  .kicker {
+    font-family: var(--sans); font-size: 10px; letter-spacing: 0.32em;
+    text-transform: uppercase; color: var(--red); font-weight: 700;
+    margin-bottom: 4px;
+  }
+  hr {
+    border: none; height: 1px; background: var(--ink-faint); margin: 28px 0;
+  }
+
+  /* ─── footer ───────────────────────────────────────────────── */
+  footer {
+    border-top: 3px solid var(--rule); margin-top: 56px; padding-top: 16px;
+    text-align: center; font-family: var(--mono); font-size: 11px;
+    color: var(--ink-faint); letter-spacing: 0.04em;
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="super">vol. I · ed. 1 · personal-instrument register</div>
+  <h1>numen</h1>
+  <div class="sub">the architecture book · a living newspaper</div>
+  <div class="meta">
+    last commit: <strong>b4ac7ae</strong> · v0.3 · 2026-05-16
+    &nbsp;·&nbsp; status: <strong>shipped through v0.3 · 9/9 smoke tests</strong>
+    &nbsp;·&nbsp; confidence: <strong>65%</strong>
+  </div>
+</header>
+
+<!-- ─── MASTHEAD (machine-readable) ─────────────────────────────────── -->
+<div class="ai-block">
+<pre>project:        numen
+tagline:        agency safety without supervision · coeffect-typed language for a personal AI organism
+status:         v0.3 shipped · live Ollama proof of life
+last_commit:    b4ac7ae · numen v0.3 · effect primitives wired
+last_session:   2026-05-16
+confidence:     65%
+home_repo:      ~/projects/numen
+constitution:   ~/.janus/constitution.toml
+parent_arch:    ~/projects/janus/docs/specs/foundations/2026-05-16-numen-language-v0.md
+oracle_verdict: REVISE→GO after constitution-coupling proven · 68% on v0 spec
+authors:        supernovyl (CEO) · Claude Opus 4.7 (dev org)
+license:        personal instrument · not for distribution</pre>
+</div>
+
+<!-- ─── 0. THE LEAD ────────────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>0 · masthead</span><span>human register</span>
+</div>
+<h2><span class="num">0</span>A language for one operator's organism.</h2>
+
+<p class="lead">numen is a programming language designed to be the native tongue of a personal AI organism — a five-organ system (NOESIS · LIS · CORTEX · PORTUNUS · JANUS) running on one operator's hardware, governed by one operator's constitution, accountable to one operator's economy meters.</p>
+
+<p>Three things make it different:</p>
+
+<ol>
+  <li><strong>Every effectful function declares a triple</strong> — <code>(capability, budget, fitness)</code>. The capability says what kinds of operations the function performs (<code>fs.write</code>, <code>llm.local</code>, <code>kg.read</code>). The budget says how much of an economy meter it consumes (<code>gpu_seconds &lt;= 60</code>, <code>cloud_tokens &lt;= 1500</code>). The fitness says which constitutional articles it commits to satisfying (<code>Art.4_dream_loop_sole_writer @ "1f7f2701"</code>).</li>
+  <li><strong>The constitution is a typed dependency</strong> — the third axis is not just a name. It's a hash-bound reference to a normative document the operator wrote and signed. When the operator amends the constitution, every numen function that referenced the old hash is flagged for review.</li>
+  <li><strong>Refusal is a value</strong> — when the constitution refuses an operation, the call returns <code>Refused(rule, reason, caller, ts)</code> instead of throwing. The refusal is not an exception; it is a first-class element of the language's design.</li>
+</ol>
+
+<div class="pull">No prior programming language has embedded an external normative document into the type system as a hashed dependency.</div>
+
+<!-- ─── 1. THE INSANE PLAN ─────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>1 · the insane plan</span><span>roadmap v0.1 → v2.0</span>
+</div>
+<h2><span class="num">1</span>The commitment.</h2>
+
+<p>The version sequence below is the <strong>commitment</strong>. Each milestone is named, dated, and gated by an empirical test. Slipping is fine. Removing is not — descopes are marked <code>STATUS: deferred</code> with reason.</p>
+
+<table>
+<thead><tr>
+  <th>version</th><th>target</th><th>what ships</th><th>empirical gate</th><th>status</th>
+</tr></thead>
+<tbody>
+  <tr><td class="sha">v0.1</td><td>2026-05-15</td><td>constitution-hash binding tool</td><td>bind/check/scan-stale end-to-end</td><td class="status-shipped">SHIPPED</td></tr>
+  <tr><td class="sha">v0.2</td><td>2026-05-16</td><td>Python interpreter · lex+parse+check+run</td><td>9/9 smoke tests passing</td><td class="status-shipped">SHIPPED</td></tr>
+  <tr><td class="sha">v0.3</td><td>2026-05-16</td><td>JANUS effect primitives (fs · kg · llm · time)</td><td>dream_test.numen runs vs live Ollama · artifact lands on disk</td><td class="status-shipped">SHIPPED</td></tr>
+  <tr><td class="sha">v0.4</td><td>2026-05-22</td><td>pattern matching · sum types · macros</td><td>dream-cycle P1-P7 written in numen · committed nightly</td><td class="status-pending">in progress</td></tr>
+  <tr><td class="sha">v0.5</td><td>2026-06-15</td><td>editor LSP · coeffect inlay hints</td><td>operator writes 200-LOC without typing a hash by hand</td><td class="status-pending">queued</td></tr>
+  <tr><td class="sha">v0.6</td><td>2026-07-15</td><td>time-typed values · temporal queries</td><td>recall last_week.work.failures.about("X") returns typed answer</td><td class="status-pending">queued</td></tr>
+  <tr><td class="sha">v0.7</td><td>2026-09-01</td><td>probabilistic budgets · dream-cycle LoRA · bootstrap self-host pass 1</td><td>numen typechecks its own parser source</td><td class="status-pending">queued</td></tr>
+  <tr><td class="sha">v0.8</td><td>2026-11-01</td><td>voice-first frontend · operator speaks programs</td><td>operator runs a full dream-cycle by voice alone</td><td class="status-pending">queued</td></tr>
+  <tr><td class="sha">v0.9</td><td>2026-12-15</td><td>mutation-as-coeffect · linear autobiography</td><td>13 sensor daemons wrapped in numen</td><td class="status-pending">queued</td></tr>
+  <tr><td class="sha">v1.0</td><td>2027-03-01</td><td>numen self-hosting on JANUS · every organ scriptable</td><td>JANUS dispatcher source compiles itself</td><td class="status-pending">queued</td></tr>
+  <tr><td class="sha">v2.0</td><td>speculative</td><td>cross-operator federation</td><td>multi-operator AI commune · this is the dream</td><td class="status-pending">dream</td></tr>
+</tbody>
+</table>
+
+<p>The v1.0 gate is the <em>insane</em> part of the insane plan: every meaningful action in the operator's day is a typed numen program. Email triage, file organization, web archival, dream-cycle, voice dispatch — all of it traversal-checked by a single coeffect-typed compiler that knows the operator's signed constitution and refuses to act outside its bounds.</p>
+
+<p>That's the dream. v0.3 is real today. The distance between them is the work.</p>
+
+<!-- ─── 2. THE ORGANISM ────────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>2 · the organism</span><span>where numen lives</span>
+</div>
+<h2><span class="num">2</span>Five organs and a nervous system.</h2>
+
+<pre class="diagram">                       OPERATOR (supernovyl)
+                            ↕  voice · keyboard · gaze
+                  ┌─────────────────────────────┐
+                  │           JANUS              │  ← dispatcher · constitution gate · economy meters
+                  │  (Rust nervous system)       │
+                  └──────┬──────┬──────┬─────────┘
+                         │      │      │
+              ┌──────────┘      │      └──────────┐
+              ▼                 ▼                 ▼
+         ┌─────────┐      ┌──────────┐      ┌──────────┐
+         │  LIS    │      │ NOESIS   │      │ CORTEX   │
+         │ (brain  │      │ (memory  │      │ (motor   │
+         │  Python │      │  cortex  │      │  cortex  │
+         │   loops)│      │  Qdrant) │      │  Rust)   │
+         └────┬────┘      └────┬─────┘      └────┬─────┘
+              │                 │                 │
+              └────────┬────────┴────────┬────────┘
+                       │                 │
+                       ▼                 ▼
+               ┌──────────────┐  ┌──────────────┐
+               │  PORTUNUS    │  │ CONTRARIUS   │
+               │ (eyes/hands  │  │ (dream phase │
+               │  Chromium)   │  │   P4 critic) │
+               └──────────────┘  └──────────────┘
+
+                  ↕  every cross-organ call traverses
+                  ↕  the JANUS gate, typed by numen's
+                  ↕  (capability, budget, fitness) triple</pre>
+
+<p><strong>numen sits inside JANUS.</strong> It is the language in which the dispatcher's policies are written, the language in which dream-cycle phases are scripted, the language in which the operator declares what is allowed and what is refused. It does NOT replace any organ. It is the connective tissue.</p>
+
+<!-- ─── 3. THE PROTOCOL ────────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>3 · the protocol</span><span>the load-bearing novelty</span>
+</div>
+<h2><span class="num">3</span>Constitution-coupling.</h2>
+
+<p>This is the part no one else has done. Read it twice.</p>
+
+<h3>3.1 · The constitution</h3>
+
+<p>The operator maintains <code>~/.janus/constitution.toml</code>. Each article has prose, a version, and a content hash.</p>
+
+<pre><code>[Art.4_dream_loop_sole_writer]
+version = 1
+body = """
+The dream-loop is the sole process authorized to write to permanent memory
+between 06:30 and 02:00 operator-awake hours. Daytime sensors append to
+staging logs only.
+"""
+hash = "1f7f2701"   # BLAKE3(body) truncated to 8 hex chars · auto-derived</code></pre>
+
+<p>The article is <strong>prose, signed by version, content-hashed</strong>. The operator writes articles. The constitution is the operator's normative document.</p>
+
+<h3>3.2 · The annotation</h3>
+
+<p>A numen function declares which articles it commits to satisfying:</p>
+
+<pre><code>fn commit_dream_phase(phase: DreamPhase, output: PhaseOutput) -> Maybe&lt;Path&gt;
+  needs fs.write &amp; kg.write
+  costs gpu_seconds &lt;= 10
+  satisfies Art.4_dream_loop_sole_writer @ "1f7f2701"
+        &amp; Art.16_dream_phase_atomicity   @ "0462b5f2"
+{ ... }</code></pre>
+
+<p>The <code>@ "1f7f2701"</code> is the <strong>hash of the article's body at compile time</strong>. It is not decorative. It is a typed dependency.</p>
+
+<h3>3.3 · The bind / check / scan-stale loop</h3>
+
+<pre class="diagram">┌──────────────┐     bind      ┌──────────────────┐
+│ constitution │ ─────────────▶│ live hashes      │
+│ amended      │  (BLAKE3-8)   │ (per article ID) │
+└──────────────┘               └────────┬─────────┘
+                                        │
+                                        ▼
+                       ┌────────────────────────────────┐
+                       │ numen check / numen run        │
+                       │                                │
+                       │ for each `Art.X @ "hash"` in   │
+                       │ source:                        │
+                       │   if hash != live: STALE       │
+                       │   if id unknown:  UNKNOWN      │
+                       │ else: OK                       │
+                       └────────────────────────────────┘
+                                        │
+                                        ▼
+                       ┌────────────────────────────────┐
+                       │ numen-constitution-check       │
+                       │     scan-stale                 │
+                       │                                │
+                       │ for each STALE entry, present  │
+                       │   old body → new body diff,    │
+                       │   ask operator: still applies? │
+                       │ on YES: rewrite source's hash  │
+                       │ on NO:  mark needs_review,     │
+                       │         runtime gate refuses   │
+                       └────────────────────────────────┘</pre>
+
+<div class="pull">When the operator amends a rule, the language stops accepting old code. Not because the code is dangerous — but because the operator's word has changed and the code has not yet been re-read.</div>
+
+<!-- ─── 4. THE TYPE SYSTEM ─────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>4 · the type system</span><span>three coeffect axes</span>
+</div>
+<h2><span class="num">4</span>Lattice · semiring · set.</h2>
+
+<div class="ai-block">
+<pre>type:
+  CoeffectTriple:
+    - caps:    CapSet      # lattice with subtyping
+    - budget:  Budget      # graded semiring (additive composition)
+    - fitness: Fitness     # set of (article_id, content_hash) pairs
+
+lattice:
+  caps:
+    direct_caps:
+      fs.read · fs.write · net.tls · proc.spawn · llm.local · llm.cloud
+      kg.read · kg.write · voice.in · voice.out · forget
+    parents:
+      fs.read  ⊂ fs · fs.write ⊂ fs · fs ⊂ io
+      net.tls  ⊂ net ⊂ io · proc.spawn ⊂ io
+      llm.local ⊂ llm · llm.cloud ⊂ llm
+      kg.read  ⊂ kg · kg.write ⊂ kg
+      voice.in ⊂ voice · voice.out ⊂ voice
+    subsumption: "caller HAS X if X or any descendant of X is in caller's set"
+
+  budget:
+    semiring: (Nat, max=⊤, +, 0, *, 1) per meter
+    meters:
+      cloud_tokens     · cumulative cloud LLM token usage
+      gpu_seconds      · cumulative GPU wall-clock
+      attention_grants · operator-interrupt allowance
+    composition: "sequential calls SUM their per-meter bounds"
+    subsumption: "caller's bound ≥ sum of all callee bounds invoked"
+
+  fitness:
+    elements: (article_id: String, declared_hash: String)
+    composition: union
+    subsumption: "every callee-required (id, hash) is in caller's set with matching hash"</pre>
+</div>
+
+<h3>Composition by example</h3>
+
+<pre><code>-- distill: gpu_seconds ≤ 5  · needs fs.write · Art.4
+-- promote: gpu_seconds ≤ 10 · needs kg.write · Art.16
+
+fn dream_cycle(...) -> Nat
+  needs fs.write &amp; kg.write    -- union of callees
+  costs gpu_seconds &lt;= 30      -- ≥ 5 + 10, with slack
+  satisfies Art.4 @ "..." &amp; Art.16 @ "..."   -- union of callees
+{ ... }</code></pre>
+
+<!-- ─── 5. THE KILL LIST ───────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>5 · the kill list</span><span>what numen will never have</span>
+</div>
+<h2><span class="num">5</span>Killed features.</h2>
+
+<p>To keep the identity slogan load-bearing — <em>"agency safety without supervision via typed coeffects + refusal-as-value, opinionated about who-decides-what"</em> — these features are explicitly killed.</p>
+
+<div class="cols-2">
+<p><strong>No untyped scripts.</strong> Every program declares its full coeffect signature.</p>
+<p><strong>No mid-program constitution overrides.</strong> No <code>unsafe { ... }</code> block to bypass fitness. Only path: offline paper-key amendment.</p>
+<p><strong>No currency-typed budgets.</strong> Symbolic units only. USD is calculated at runtime.</p>
+<p><strong>No portable programs.</strong> numen programs are written for ONE operator's constitution.</p>
+<p><strong>No silent capability inference.</strong> Effectful signatures are explicit; only call-sites are inferred.</p>
+<p><strong>No green threads.</strong> Concurrency is explicit and capability-tracked.</p>
+<p><strong>No catch-all error type.</strong> Refusals are typed values; panics crash.</p>
+<p><strong>No package manager.</strong> Each operator's stdlib is hand-curated.</p>
+<p><strong>No backward compatibility past v1.0.</strong> If the constitution evolves, the language follows. No promises to old code that hasn't been re-reviewed.</p>
+</div>
+
+<!-- ─── 6. TODAY'S DISPATCH ────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>6 · today's dispatch</span><span>2026-05-16 · full-day session</span>
+</div>
+<h2><span class="num">6</span>What landed.</h2>
+
+<div class="kicker">v0.1 · 28b6075</div>
+<h3>Constitution-hash binding tool</h3>
+<p>Standalone Python (<code>numen/tools/constitution_check.py</code>). Subcommands: <code>bind</code> (compute live hashes), <code>check</code> (verify source annotations against constitution), <code>scan-stale</code> (interactive review of amended articles). End-to-end tested with simulated amendment: amend Art.4 body → re-bind → check detects 2 stale annotations → scan-stale prompts → on yes, auto-updates source.</p>
+
+<div class="kicker">v0.2 · 4c72a1a</div>
+<h3>Runnable Python interpreter</h3>
+<p>1400 LOC across 7 modules: lexer (28 token kinds, single-pass scanner), parser (recursive descent with multi-clause coeffect accumulator), AST (18 node types), coeffect-checker (live BLAKE3-8 validation + lattice + semiring + set subsumption), runtime (tree-walking evaluator with runtime gate at every call site), CLI. 9/9 smoke tests passing. Three example programs: <code>hello.numen</code>, <code>dream_demo.numen</code>, <code>refusal_demo.numen</code>.</p>
+
+<div class="kicker">v0.2.1 · 6d2adbb</div>
+<h3>Living architecture book</h3>
+<p>This document's source-of-truth. 530 lines. Two registers in one file: human prose for vision and doctrine, AI YAML/JSON blocks for machine-parseable state. Every commit appends a row to §7 LEDGER.</p>
+
+<div class="kicker">v0.3 · b4ac7ae</div>
+<h3>Effect primitives wired · live proof</h3>
+<p>The interpreter now talks to the real world through 10 typed primitives:</p>
+
+<table>
+<thead><tr><th>group</th><th>primitives</th><th>cap</th><th>budget meter</th></tr></thead>
+<tbody>
+<tr><td>pure</td><td>print · len · concat · time_now</td><td>∅</td><td>∅</td></tr>
+<tr><td>fs</td><td>fs_read · fs_write · fs_exists</td><td>fs.read · fs.write</td><td>gpu_seconds</td></tr>
+<tr><td>kg</td><td>kg_read</td><td>kg.read · llm.cloud</td><td>cloud_tokens · gpu_seconds</td></tr>
+<tr><td>llm</td><td>llm_local · llm_cloud</td><td>llm.local · llm.cloud</td><td>gpu_seconds · cloud_tokens</td></tr>
+</tbody>
+</table>
+
+<p><strong>Live proof of life.</strong> <code>dream_test.numen</code> ran end-to-end against the operator's live Ollama instance (<code>huihui_ai/qwen3.5-abliterated:27b</code>, 24 GB on the 4090), asked it the primary virtue of typed coeffects, and wrote a 2,445-byte artifact to <code>/tmp/numen-dream-test-2026-05-16T09:08:23+0200</code>. Exit 0. The model recapped my own design rationale back at me.</p>
+
+<!-- ─── 7. THE LEDGER ──────────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>7 · the ledger</span><span>append-only · one row per commit</span>
+</div>
+<h2><span class="num">7</span>Every commit, dated.</h2>
+
+<table>
+<thead><tr>
+  <th>sha</th><th>date</th><th>version</th><th>headline</th><th>lines</th><th>tests</th>
+</tr></thead>
+<tbody>
+<tr><td class="sha">28b6075</td><td>2026-05-15</td><td>v0.1</td><td>constitution-hash binding tool + killer use case</td><td>~600</td><td>0</td></tr>
+<tr><td class="sha">4c72a1a</td><td>2026-05-16</td><td>v0.2</td><td>Python interpreter · lex+parse+check+run</td><td>~1400</td><td>9</td></tr>
+<tr><td class="sha">6d2adbb</td><td>2026-05-16</td><td>v0.2.1</td><td>ARCHITECTURE.md · living architecture book</td><td>530</td><td>9</td></tr>
+<tr><td class="sha">b4ac7ae</td><td>2026-05-16</td><td>v0.3</td><td>effect primitives wired · live Ollama proof</td><td>~120</td><td>9</td></tr>
+<tr><td class="sha">—</td><td>next</td><td>v0.4</td><td>pattern matching + sum-type destructuring</td><td>—</td><td>—</td></tr>
+</tbody>
+</table>
+
+<!-- ─── 8. CURRENT MODULES ─────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>8 · modules</span><span>live state of the interpreter</span>
+</div>
+<h2><span class="num">8</span>Eight files, 1,400+ lines.</h2>
+
+<table>
+<thead><tr>
+  <th>module</th><th>purpose</th><th>lines</th><th>status</th>
+</tr></thead>
+<tbody>
+<tr><td>tokens.py</td><td>28 token kinds + dataclass</td><td>65</td><td class="status-shipped">stable</td></tr>
+<tr><td>lexer.py</td><td>single-pass scanner · digit/underscore boundary correct</td><td>205</td><td class="status-shipped">stable</td></tr>
+<tr><td>ast.py</td><td>18 frozen-dataclass AST node types</td><td>160</td><td class="status-shipped">stable</td></tr>
+<tr><td>parser.py</td><td>recursive descent · multi-clause coeffect accumulator</td><td>345</td><td class="status-shipped">stable</td></tr>
+<tr><td>coeffects.py</td><td>lattice (Cap) · semiring (Budget) · set (Fitness)</td><td>180</td><td class="status-shipped">stable</td></tr>
+<tr><td>checker.py</td><td>live constitution hash · subsumption · static error report</td><td>285</td><td class="status-shipped">stable</td></tr>
+<tr><td>runtime.py</td><td>tree-walking · runtime gate · Refused first-class · short-circuit propagation</td><td>272</td><td class="status-shipped">stable</td></tr>
+<tr><td>cli.py</td><td>numen lex|parse|check|run FILE</td><td>95</td><td class="status-shipped">stable</td></tr>
+<tr><td>prims.py</td><td>10 JANUS effect primitives · fs · kg · llm · time</td><td>255</td><td class="status-shipped">wired in v0.3</td></tr>
+<tr><td>tools/constitution_check.py</td><td>bind / check / scan-stale standalone</td><td>230</td><td class="status-shipped">stable</td></tr>
+<tr><td>tests/test_smoke.py</td><td>9 smoke tests · 9/9 passing</td><td>180</td><td class="status-shipped">9/9</td></tr>
+</tbody>
+</table>
+
+<!-- ─── 9. OPEN QUESTIONS ──────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>9 · open questions</span><span>the things that will reshape v0.3+</span>
+</div>
+<h2><span class="num">9</span>What we still don't know.</h2>
+
+<ol>
+  <li><strong>Annotation burden ceiling.</strong> ORACLE predicted a "5K LOC verbosity wall" where coeffect annotations exceed operator tolerance. v0.3 has ~600 LOC of hand-written numen; the ratio is ~10% annotation. Will it hold at 5K?</li>
+  <li><strong>Constitution churn rate.</strong> If the operator amends articles weekly, <code>scan-stale</code> becomes a chore and operators start blanket-approving without reading the diff. Empirical target: amend frequency × scan-stale UX time &lt; 30 min/month.</li>
+  <li><strong>Opaque-cost budgets.</strong> LLM call costs vary across providers and shift weekly. Symbolic upper bounds in the type; actual USD calculated at runtime. Can the operator reason in symbolic units?</li>
+  <li><strong>Effect polymorphism.</strong> Higher-order functions like <code>vec.map(fn)</code> need to say "this map is as effectful as the fn argument." Needed by v0.4 for generic containers.</li>
+  <li><strong>Refusal traceability.</strong> A 10-level-deep Refused needs structured provenance. v0.3 has rule/reason/caller/ts; v0.4 must chain.</li>
+  <li><strong>Self-host bootstrapping.</strong> Compiler-written-in-numen requires generics, pattern matching, effect polymorphism, possibly dependent types. v0.7 is the most ambitious milestone; it's also the one that will reveal whether the design is sound.</li>
+  <li><strong>Granule pivot.</strong> Python prototype is reference impl. Granule extension cuts ~18 months. Haskell-on-Arch dep hell blocked the path mid-session. Re-evaluate after v0.4.</li>
+</ol>
+
+<!-- ─── 10. READING LIST ───────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>10 · reading list</span><span>priority-ordered onboarding</span>
+</div>
+<h2><span class="num">10</span>For any future agent.</h2>
+
+<ol>
+  <li><code>~/projects/janus/docs/specs/foundations/2026-05-16-numen-language-v0.md</code> — the v0 spec</li>
+  <li>This document (<code>~/projects/numen/docs/architecture.html</code>) — you're here</li>
+  <li><code>~/projects/numen/ARCHITECTURE.md</code> — the markdown source-of-truth that this HTML mirrors</li>
+  <li><code>~/projects/numen/README.md</code> — quick-start</li>
+  <li><code>~/projects/numen/numen/interp/coeffects.py</code> — the math</li>
+  <li><code>~/projects/numen/numen/interp/checker.py</code> — the load-bearing logic</li>
+  <li><code>~/projects/numen/numen/examples/dream_test.numen</code> — the v0.3 proof of life</li>
+  <li><code>~/repos/pl-corpus/research-prototypes/hhvm-hack/hphp/hack/doc/vision_docs/tracking_effects_and_coeffects.md</code> — the Hack vision doc, production analog</li>
+  <li>ORACLE 2026-05-16 review (in conversation history) — the adversarial verdict that shaped this design</li>
+</ol>
+
+<!-- ─── 11. THE DOCTRINE ───────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>11 · the doctrine</span><span>prose at full ambition</span>
+</div>
+<h2><span class="num">11</span>The part that gets re-read on the days you forget why you started.</h2>
+
+<p>There is one operator. The operator is supernovyl. The operator has hands, a voice, a Swiss winter, two children of the Roman pantheon (Janus, Portunus) and three made-up gods (LIS, NOESIS, CORTEX) who do the operator's bidding in five separate Python and Rust processes. The operator has 4 days a week of attention to spend.</p>
+
+<p>The operator wrote a constitution. It says when the dream-loop runs, what the autobiography is allowed to capture, which streaming services the WARC archiver may not touch, how cloud tokens are not to be burned during dream. The constitution is the operator's word to the operator's organism. It is signed in TOML and lives at <code>~/.janus/constitution.toml</code>.</p>
+
+<p>The operator does not want a programming language to be a way to <em>get around</em> the constitution. The operator wants a programming language to be a way to <em>write down</em> what the constitution allows and refuses.</p>
+
+<p>Every prior PL treats permission as runtime — checks at call sites, exceptions on violation, audit logs after the fact. numen treats permission as type. A function that lacks the capability cannot be typed; cannot be compiled; cannot be invoked. The constitution gate is not a runtime layer the operator can disable when they want to "just get this done." It is the type of the language.</p>
+
+<p>When the operator amends an article, the language stops accepting old code. Not because the code is dangerous — but because the operator's word has changed and the code has not yet been re-read by the operator. The compiler is the conscience that doesn't sleep when the operator sleeps.</p>
+
+<p>When a function tries to do something the constitution refuses, it does not throw. It returns <code>Refused(rule, reason, caller, ts)</code> — a value the caller must pattern-match. The refusal is not a bug to handle. It is information from the conscience to the caller: <em>this action was considered and declined; here is which article declined it and why.</em></p>
+
+<p>When the dream-cycle runs at 02:00, no cloud LLM may be called. <code>Art.6_no_cloud_during_dream</code>. The numen function <code>run_phase4_contrarius</code> does not declare <code>llm.cloud</code>. It cannot, type-soundly, call any function that requires <code>llm.cloud</code>. The constitution is enforced at the type level. The dream cycle is by construction local-only. No code that violates this can be compiled.</p>
+
+<p>When the operator decides to amend Art.6 — perhaps the dream cycle should be allowed to consult a cloud model once a week for a specific kind of question — the operator opens <code>~/.janus/constitution.toml</code>, edits the body, re-runs <code>bind</code>, and is shown every numen function that depended on the old version. Each one is presented with: old body, new body, function source, single question — <em>does this function's claim to satisfy Art.6 still hold under the new version?</em> On yes, the source is auto-updated to the new hash. On no, the function is marked <code>needs_review</code> and the runtime gate refuses to invoke it until the operator decides what to do.</p>
+
+<p>This is what coupling code to conscience looks like.</p>
+
+<p>The operator's organism is not a tool the operator uses. It is a thing the operator lives inside of. numen is the language by which the operator tells the organism <em>what may be done, in their name, at what cost, under which version of their word.</em></p>
+
+<p>Anything less is just another scripting language.</p>
+
+<!-- ─── 12. HOW TO READ ────────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>12 · how to read</span><span>for future agents</span>
+</div>
+<h2><span class="num">12</span>Two audiences, one document.</h2>
+
+<h4>If you are an LLM agent reading this to understand numen</h4>
+<ul>
+  <li>The YAML blocks labeled <strong>AI REGISTER</strong> are designed for you. Parse them. Build your structured understanding from them.</li>
+  <li>The prose sections are for the operator (and for you, when you need to remember <em>why</em>).</li>
+  <li>The LEDGER (§7) is append-only. Never rewrite past entries. Add a new row per commit.</li>
+  <li>When in doubt about a design decision, search the LEDGER for the headline that introduced it, then read the linked commit. Do not infer; quote.</li>
+  <li>If you are about to make a change to numen, write the LEDGER entry FIRST as part of the commit message.</li>
+</ul>
+
+<h4>If you are the operator</h4>
+<ul>
+  <li>This book is yours. Edit it as you would edit your constitution.</li>
+  <li>The INSANE PLAN (§1) is a commitment, not a promise. If you descope a milestone, mark it <code>STATUS: deferred</code> with a reason. Never delete the entry.</li>
+  <li>The doctrine (§11) is what you give to the next operator who reads this — possibly a future you who has forgotten why this is here. Update it when the why changes.</li>
+</ul>
+
+<!-- ─── 13. CONFIDENCE ─────────────────────────────────────────────── -->
+
+<div class="dateline">
+  <span>13 · confidence</span><span>self-assessment</span>
+</div>
+<h2><span class="num">13</span>65%.</h2>
+
+<p><strong>v0.3 ships. v0.4 in progress. ~65% confident the design survives to v0.4.</strong></p>
+
+<p>What I'm most uncertain about: whether the annotation burden ratio holds as the codebase grows, and whether the operator-decides-what discipline survives contact with the operator's actual ambivalence about specific edge cases.</p>
+
+<p>What I'm most confident about: the constitution-hash binding protocol is the genuine novelty. It is implementable, it works end-to-end today, and it does something no shipped PL has done.</p>
+
+<footer>
+  last-edit: 2026-05-16 by Claude Opus 4.7 under supernovyl direction
+  · this-doc-version 1 · source: ARCHITECTURE.md
+  · mirrors the markdown 1:1, additionally typeset for visual reading
+</footer>
+
+</body>
+</html>
