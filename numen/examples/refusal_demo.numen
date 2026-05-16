@@ -1,0 +1,27 @@
+-- ~/projects/numen/numen/examples/refusal_demo.numen
+-- Adversarial test: caller's declared cap set does NOT subsume callee's needs.
+-- v0.2 check must reject this at compile-time.
+--
+-- The callee `dangerous_op` declares it needs llm.cloud.
+-- The caller `safe_wrap` does NOT declare llm.cloud, so it lacks the
+-- privilege to invoke the callee. This is exactly the case the checker
+-- must catch — letting it through would be the "agency safety without
+-- supervision" guarantee failing.
+
+fn dangerous_op() -> Nat
+  needs llm.cloud
+  costs cloud_tokens <= 1000
+  satisfies Art.6_no_cloud_during_dream @ "30475168"
+{
+  42
+}
+
+fn safe_wrap() -> Nat
+  needs fs.read
+  costs cloud_tokens <= 1000
+  satisfies Art.6_no_cloud_during_dream @ "30475168"
+{
+  dangerous_op()
+}
+
+run safe_wrap();

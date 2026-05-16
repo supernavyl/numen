@@ -1,0 +1,12 @@
+-- ~/projects/numen/numen/examples/hello.numen
+-- Minimal smoke-test program. Exercises lex + parse + check + run end-to-end.
+
+fn greet(s: String) -> String
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print("hello, numen — caller said:");
+  print(s);
+  s
+}
+
+run greet("hi");

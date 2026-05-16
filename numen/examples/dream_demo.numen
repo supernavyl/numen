@@ -1,0 +1,43 @@
+-- ~/projects/numen/numen/examples/dream_demo.numen
+-- v0.2 executable demo. Exercises:
+--   - capability subsumption (caller has fs, callee needs fs.write)
+--   - budget composition (two effectful calls sum to ≤ caller's bound)
+--   - multi-article fitness
+--   - constitution-hash binding live-checked against ~/.janus/constitution.toml
+--   - runtime gate refusing under-permissioned callers
+
+fn distill(rows: Nat) -> Nat
+  needs fs.write
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+{
+  print("  P1 NREM distillation: rows=");
+  print(rows);
+  rows / 10
+}
+
+fn promote(chunks: Nat) -> Nat
+  needs kg.write
+  costs gpu_seconds <= 10
+  satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  print("  P2 embedding+promotion: chunks=");
+  print(chunks);
+  chunks
+}
+
+fn dream_cycle(yesterday_rows: Nat) -> Nat
+  needs fs.write
+  needs kg.write
+  costs gpu_seconds <= 30
+  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+{
+  let chunks = distill(yesterday_rows);
+  let total = promote(chunks);
+  print("DREAM CYCLE DONE total=");
+  print(total);
+  total
+}
+
+run dream_cycle(500);
