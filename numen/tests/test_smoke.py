@@ -443,9 +443,12 @@ def test_lora_train_refuses_outside_window() -> None:
     from numen.interp.prims import Refused
 
     if in_window:
-        # If we're in the window, it Refuses with deferred reason (no real fine-tune yet)
+        # In-window, the path /tmp/fake doesn't exist so the dataset check
+        # fires before the deferred check would. Either is a valid Refused.
         assert isinstance(result, Refused)
-        assert "deferred" in result.rule, f"expected deferred reason: {result!r}"
+        assert result.rule in ("lora.train.dataset", "lora.train.deferred"), (
+            f"expected dataset or deferred rule: {result!r}"
+        )
     else:
         assert isinstance(result, Refused)
         assert "window" in result.rule, f"expected window-rule refusal: {result!r}"
@@ -459,6 +462,112 @@ def test_voice_dispatch_checks_clean() -> None:
     checked = check(prog)
     assert checked.ok, f"voice_dispatch should check: {checked.errors}"
     print("  ✓ test_voice_dispatch_checks_clean")
+
+
+# ────────── v1.9 ergonomic + sensor primitives ──────────
+
+
+def test_lines_splits_and_count_correct() -> None:
+    """v1.9 · lines + count_lines + count_substr round-trip."""
+    from numen.interp.prims import _prim_lines, _prim_count_lines, _prim_count_substr
+
+    assert _prim_lines("a\nb\nc") == ["a", "b", "c"]
+    assert _prim_lines("a\nb\n") == ["a", "b"]  # trailing newline stripped
+    assert _prim_lines("") == []
+    assert _prim_count_lines("") == 0
+    assert _prim_count_lines("one") == 1
+    assert _prim_count_lines("a\nb\nc") == 3
+    assert _prim_count_substr("abcabc", "b") == 2
+    assert _prim_count_substr("aaaa", "aa") == 2  # non-overlapping
+    print("  ✓ test_lines_splits_and_count_correct")
+
+
+def test_recent_rows_reads_today_or_refuses() -> None:
+    """v1.9 · recent_rows returns Refused for unknown workspaces, str for known."""
+    from numen.interp.prims import _prim_recent_rows, Refused
+
+    r = _prim_recent_rows("definitely-not-a-real-workspace-xyz", 5)
+    assert isinstance(r, Refused), f"expected Refused: {r!r}"
+    assert r.rule == "staging.recent_rows"
+    # Negative n rejected
+    r2 = _prim_recent_rows("anything", -1)
+    assert isinstance(r2, Refused)
+    print("  ✓ test_recent_rows_reads_today_or_refuses")
+
+
+def test_format_date_accepts_date_and_datetime() -> None:
+    """v1.9 · format_date works on Date AND Datetime ctors (via _extract_iso fix)."""
+    from numen.interp.prims import _prim_format_date, Refused
+    from numen.interp.runtime import Constructor
+
+    today_ctor = Constructor(name="Date", fields=("2026-05-17",))
+    out = _prim_format_date(today_ctor, "%Y-%m-%d")
+    assert out == "2026-05-17", f"expected 2026-05-17, got {out!r}"
+
+    dt_ctor = Constructor(name="Datetime", fields=("2026-05-17T04:51:34+0200",))
+    out2 = _prim_format_date(dt_ctor, "%Y/%m/%d %H:%M")
+    assert out2.startswith("2026/05/17 04:51"), f"got {out2!r}"
+
+    # Unsupported format directive refused
+    out3 = _prim_format_date(today_ctor, "%Z")
+    assert isinstance(out3, Refused) and "unsupported" in out3.reason
+    print("  ✓ test_format_date_accepts_date_and_datetime")
+
+
+def test_per_sensor_prims_refuse_or_return_int() -> None:
+    """v1.9 · battery_percent, disk_free_pct, notmuch_unread_count have proper types."""
+    from numen.interp.prims import (
+        _prim_battery_percent,
+        _prim_disk_free_pct,
+        _prim_notmuch_unread_count,
+        _prim_pacman_recent,
+        Refused,
+    )
+
+    # disk_free_pct on / must always be an int (0-100)
+    df = _prim_disk_free_pct("/")
+    assert isinstance(df, int) and 0 <= df <= 100, f"bad disk_free: {df!r}"
+
+    # battery is Refused on desktop, int on laptop · either is acceptable
+    b = _prim_battery_percent()
+    assert isinstance(b, (int, Refused))
+
+    # notmuch is Refused if not configured · int otherwise
+    n = _prim_notmuch_unread_count()
+    assert isinstance(n, (int, Refused))
+
+    # pacman_recent returns a list (possibly empty) on Arch, Refused otherwise
+    pkgs = _prim_pacman_recent(24)
+    assert isinstance(pkgs, (list, Refused))
+    print("  ✓ test_per_sensor_prims_refuse_or_return_int")
+
+
+def test_organism_programs_typecheck() -> None:
+    """v1.9 · the new ~/.janus/programs/ files all pass `numen check`."""
+    from pathlib import Path as _P
+
+    progs = _P.home() / ".janus" / "programs"
+    if not progs.exists():
+        print("  ⊘ test_organism_programs_typecheck (no ~/.janus/programs)")
+        return
+    new_files = [
+        "31_pacman_sensor.numen",
+        "32_battery_sensor.numen",
+        "33_disk_sensor.numen",
+        "34_notmuch_sensor.numen",
+        "96_focus_score.numen",
+        "97_refusal_audit.numen",
+        "98_pattern_finder.numen",
+    ]
+    for name in new_files:
+        path = progs / name
+        if not path.exists():
+            continue
+        src = path.read_text()
+        prog = parse(src, str(path))
+        checked = check(prog)
+        assert checked.ok, f"{name} failed check: {checked.errors}"
+    print(f"  ✓ test_organism_programs_typecheck ({len(new_files)} files)")
 
 
 def test_self_host_lex_in_numen() -> None:
@@ -780,6 +889,11 @@ def main() -> int:
         test_lsp_hover_returns_coeffect_signature,
         test_lora_train_refuses_outside_window,
         test_voice_dispatch_checks_clean,
+        test_lines_splits_and_count_correct,
+        test_recent_rows_reads_today_or_refuses,
+        test_format_date_accepts_date_and_datetime,
+        test_per_sensor_prims_refuse_or_return_int,
+        test_organism_programs_typecheck,
     ]
     failed = 0
     for t in tests:

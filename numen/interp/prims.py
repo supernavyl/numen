@@ -156,6 +156,200 @@ def _prim_list_length(lst: Any) -> int:
     return len(lst)
 
 
+# v1.9 ergonomic primitives ────────────────────────────────────────
+# Composable helpers so user numen can do real text/file analytics
+# without round-tripping through Python. Each is pure where possible;
+# the IO-touching ones declare proper caps in the PRIMITIVES table.
+
+
+def _prim_lines(s: Any) -> list:
+    """Split a string into a list of lines (strips trailing empty line)."""
+    text = str(s)
+    if text.endswith("\n"):
+        text = text[:-1]
+    if text == "":
+        return []
+    return text.split("\n")
+
+
+def _prim_count_lines(s: Any) -> int:
+    """Return number of \\n-delimited lines in a string."""
+    text = str(s)
+    if text == "":
+        return 0
+    return text.count("\n") + (0 if text.endswith("\n") else 1)
+
+
+def _prim_count_substr(haystack: Any, needle: Any) -> int:
+    """Return number of non-overlapping occurrences of needle in haystack."""
+    return str(haystack).count(str(needle))
+
+
+def _prim_recent_rows(workspace: Any, n: Any) -> str | Refused:
+    """Read today's staging file for `workspace` · return last n lines as str.
+
+    Convenience over fs_read + lines + tail. Path is fixed to
+    ~/.janus/staging/{workspace}-{today}.jsonl per the v0.9 staging contract.
+    """
+    import datetime as _dt
+
+    try:
+        count = int(n)
+    except (TypeError, ValueError):
+        return _refused("staging.recent_rows", f"non-integer n: {n!r}")
+    if count < 0:
+        return _refused("staging.recent_rows", f"negative n: {count}")
+    today = _dt.date.today().isoformat()
+    path = Path.home() / ".janus" / "staging" / f"{str(workspace)}-{today}.jsonl"
+    if not path.exists():
+        return _refused(
+            "staging.recent_rows", f"no staging file for {workspace} today: {path}"
+        )
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            all_lines = f.readlines()
+        tail = all_lines[-count:] if count > 0 else []
+        return "".join(tail)
+    except OSError as e:
+        return _refused("staging.recent_rows", f"read failed: {e}")
+
+
+def _prim_format_date(dt: Any, fmt: Any) -> str | Refused:
+    """Format a Datetime or Date constructor using a Python strftime string.
+
+    Accepts %Y %m %d %H %M %S %w %a %b · whitelisted to avoid arbitrary
+    code paths through the format string. Returns Refused if dt isn't a
+    parseable Datetime/Date or fmt uses an unsupported directive.
+    """
+    import datetime as _dt
+    import re as _re
+
+    from .time_values import _extract_iso, _dt_from_iso
+
+    iso = _extract_iso(dt)
+    if iso is None:
+        return _refused("time.format_date", f"not a Datetime/Date: {dt!r}")
+    parsed = _dt_from_iso(iso)
+    if parsed is None:
+        # Date-only fallback (no time component)
+        try:
+            parsed = _dt.datetime.fromisoformat(iso)
+        except ValueError:
+            return _refused("time.format_date", f"unparseable iso: {iso!r}")
+    allowed = {"Y", "m", "d", "H", "M", "S", "w", "a", "b", "j", "U"}
+    fmt_s = str(fmt)
+    for m in _re.finditer(r"%(.)", fmt_s):
+        if m.group(1) not in allowed and m.group(1) != "%":
+            return _refused(
+                "time.format_date",
+                f"unsupported format directive %{m.group(1)} · allowed: {sorted(allowed)}",
+            )
+    try:
+        return parsed.strftime(fmt_s)
+    except (ValueError, TypeError) as e:
+        return _refused("time.format_date", f"strftime failed: {e}")
+
+
+# Per-sensor proc.spawn primitives ──────────────────────────────────
+# Each named sensor is its own primitive so the coeffect remains honest
+# (no generic shell_capture that would defeat the cap system). All
+# declare proc.spawn at registration time.
+
+
+def _prim_notmuch_unread_count() -> Any:
+    """Return notmuch's `tag:unread` count, or Refused if notmuch missing."""
+    import shutil as _shutil
+    import subprocess as _sub
+
+    if _shutil.which("notmuch") is None:
+        return _refused("notmuch.unread", "notmuch not on PATH")
+    try:
+        r = _sub.run(["notmuch", "count", "tag:unread"], capture_output=True, timeout=5)
+        if r.returncode != 0:
+            return _refused("notmuch.unread", f"notmuch exit {r.returncode}")
+        return int(r.stdout.decode("utf-8", errors="replace").strip())
+    except (_sub.SubprocessError, OSError, ValueError) as e:
+        return _refused("notmuch.unread", f"notmuch failed: {e}")
+
+
+def _prim_battery_percent() -> Any:
+    """Return battery % as int via upower, or Refused if no battery / no upower."""
+    import shutil as _shutil
+    import subprocess as _sub
+    import re as _re
+
+    if _shutil.which("upower") is None:
+        return _refused("upower.battery", "upower not on PATH")
+    try:
+        # Find first battery device
+        r = _sub.run(["upower", "-e"], capture_output=True, timeout=3)
+        if r.returncode != 0:
+            return _refused("upower.battery", f"upower -e exit {r.returncode}")
+        devices = r.stdout.decode("utf-8", errors="replace").splitlines()
+        battery = next((d.strip() for d in devices if "BAT" in d), None)
+        if battery is None:
+            return _refused("upower.battery", "no BAT device found")
+        r2 = _sub.run(["upower", "-i", battery], capture_output=True, timeout=3)
+        if r2.returncode != 0:
+            return _refused("upower.battery", f"upower -i exit {r2.returncode}")
+        m = _re.search(
+            r"percentage:\s+(\d+)%", r2.stdout.decode("utf-8", errors="replace")
+        )
+        if not m:
+            return _refused("upower.battery", "could not parse percentage")
+        return int(m.group(1))
+    except (_sub.SubprocessError, OSError) as e:
+        return _refused("upower.battery", f"upower failed: {e}")
+
+
+def _prim_pacman_recent(hours: Any = 24) -> Any:
+    """Return list of package names installed/upgraded in last `hours` per pacman log."""
+    import datetime as _dt
+    import re as _re
+
+    log_path = Path("/var/log/pacman.log")
+    if not log_path.exists():
+        return _refused("pacman.recent", f"{log_path} not present")
+    try:
+        h = int(hours)
+    except (TypeError, ValueError):
+        return _refused("pacman.recent", f"non-integer hours: {hours!r}")
+    cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=h)
+    try:
+        with log_path.open("r", encoding="utf-8", errors="replace") as f:
+            content = f.read()
+    except OSError as e:
+        return _refused("pacman.recent", f"read failed: {e}")
+    # log format: [YYYY-MM-DDTHH:MM:SS+ZZZZ] [ALPM] installed/upgraded pkg-name
+    rx = _re.compile(
+        r"\[(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4})\] \[ALPM\] "
+        r"(installed|upgraded) ([^\s]+)"
+    )
+    out: list = []
+    for m in rx.finditer(content):
+        try:
+            when = _dt.datetime.fromisoformat(m.group(1))
+            if when < cutoff:
+                continue
+        except ValueError:
+            continue
+        out.append([m.group(2), m.group(3)])
+    return out
+
+
+def _prim_disk_free_pct(path: Any = "/") -> Any:
+    """Return free disk percentage on the filesystem containing path."""
+    import shutil as _shutil
+
+    try:
+        usage = _shutil.disk_usage(str(path))
+        if usage.total == 0:
+            return _refused("disk.free", f"zero total bytes at {path}")
+        return int(100 * usage.free / usage.total)
+    except OSError as e:
+        return _refused("disk.free", f"{e}")
+
+
 # v1.2 sensor + voice primitives ────────────────────────────────────
 
 
@@ -794,6 +988,35 @@ PRIMITIVES: dict[str, Primitive] = {
         "lora_train",
         _prim_lora_train,
         _triple(caps=("llm.local",), budget={"gpu_seconds": 14400}),  # 4-hour window
+    ),
+    # v1.9 ergonomic primitives ────────────────────────────────────
+    "lines": Primitive("lines", _prim_lines, _triple()),
+    "count_lines": Primitive("count_lines", _prim_count_lines, _triple()),
+    "count_substr": Primitive("count_substr", _prim_count_substr, _triple()),
+    "recent_rows": Primitive(
+        "recent_rows", _prim_recent_rows, _triple(caps=("fs.read",))
+    ),
+    "format_date": Primitive("format_date", _prim_format_date, _triple()),
+    # v1.9 per-sensor proc.spawn primitives ────────────────────────
+    "notmuch_unread_count": Primitive(
+        "notmuch_unread_count",
+        _prim_notmuch_unread_count,
+        _triple(caps=("proc.spawn",), budget={"gpu_seconds": 1}),
+    ),
+    "battery_percent": Primitive(
+        "battery_percent",
+        _prim_battery_percent,
+        _triple(caps=("proc.spawn",), budget={"gpu_seconds": 1}),
+    ),
+    "pacman_recent": Primitive(
+        "pacman_recent",
+        _prim_pacman_recent,
+        _triple(caps=("fs.read",)),
+    ),
+    "disk_free_pct": Primitive(
+        "disk_free_pct",
+        _prim_disk_free_pct,
+        _triple(caps=("fs.read",)),
     ),
 }
 
