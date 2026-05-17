@@ -71,12 +71,12 @@ def _dt_from_iso(s: str) -> datetime.datetime | None:
 
 
 def _extract_iso(ctor_val: Any) -> str | None:
-    """If `ctor_val` is a Constructor("Datetime", iso), return iso. Else None."""
+    """If `ctor_val` is a Constructor("Datetime", iso) or ("Date", iso), return iso."""
     from .runtime import Constructor
 
     if (
         isinstance(ctor_val, Constructor)
-        and ctor_val.name == "Datetime"
+        and ctor_val.name in ("Datetime", "Date")
         and ctor_val.fields
     ):
         return str(ctor_val.fields[0])
