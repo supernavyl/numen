@@ -12,7 +12,7 @@
 
 -- Scan helper · recurses from index `i` until we hit a non-digit or end-of-string.
 fn scan_digits(s: String, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match is_digit(char_at(s, i)) {
     True => scan_digits(s, i + 1),
@@ -24,7 +24,7 @@ fn scan_digits(s: String, i: Nat) -> Nat
 
 -- Tokenize a leading integer literal from `s`. Returns a list [value, rest-position].
 fn tokenize_number(s: String) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let end = scan_digits(s, 0);
   -- substr returns the digit prefix; the operator converts via head([]) of a
@@ -36,7 +36,7 @@ fn tokenize_number(s: String) -> Nat
 }
 
 fn run_proof() -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print("=== self-host lexer proof ===");
   print("input: 12345abc");

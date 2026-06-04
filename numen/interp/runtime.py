@@ -65,6 +65,48 @@ class RuntimeError_(Exception):
     pass
 
 
+# ─── P1 #7 · session budget stock (pessimistic reserve/debit) ───
+#
+# numen's `budget` coeffect is a SYMBOLIC compile-time ceiling. The static
+# checker proves the sum of declared callee ceilings is within a caller's
+# declared bound, but nothing tracks live consumption (ORACLE finding #9: sound
+# static cost inference over opaque LLM calls is impossible).
+#
+# BudgetStock is the honest, enforceable subset of "fail-closed metering" (ADR
+# 2026-05-30): a per-session stock that a metered primitive call RESERVES (debits
+# by its declared ceiling) BEFORE running. It bounds the NUMBER and DECLARED-SIZE
+# of metered calls per session — it does NOT bound the realized cost of a single
+# in-flight opaque call (uncancellable, input unbounded at the provider). The one
+# real pre-call bound on input is `max_input_chars`. Cloud cost is contained at
+# v0 by the local-only posture (`cloud_tokens` simply absent from the stock →
+# fail-closed at zero). Refusals are first-class Refused VALUES, not exceptions.
+
+MAX_INPUT_CHARS_DEFAULT: int = 50_000
+
+
+@dataclass(slots=True)
+class BudgetStock:
+    """Live, mutable per-session budget. Fail-closed: a meter absent from
+    `remaining` is treated as 0 (no budget), so an unfunded meter refuses."""
+
+    remaining: dict[str, int]
+    max_input_chars: int = MAX_INPUT_CHARS_DEFAULT
+
+    def can_afford(self, meters: dict[str, int]) -> tuple[bool, list[str]]:
+        """True iff every requested meter has ≥ its declared need in the stock."""
+        violations = [
+            f"{k}: need {need}, have {self.remaining.get(k, 0)}"
+            for k, need in meters.items()
+            if need > self.remaining.get(k, 0)
+        ]
+        return (len(violations) == 0, violations)
+
+    def debit(self, meters: dict[str, int]) -> None:
+        """Reserve the declared ceiling. Call only after `can_afford` passed."""
+        for k, need in meters.items():
+            self.remaining[k] = self.remaining.get(k, 0) - need
+
+
 @dataclass(slots=True)
 class Env:
     """A lexical environment: name → value, with optional parent."""
@@ -135,6 +177,8 @@ class Interpreter:
     active_context: CoeffectTriple = field(default_factory=CoeffectTriple.empty)
     accumulated: CoeffectTriple = field(default_factory=CoeffectTriple.empty)
     trace: list[str] = field(default_factory=list)
+    # P1 #7 · session budget metering. None = metering off (opt-in, no regression).
+    budget_stock: "BudgetStock | None" = None
     # v0.7 refusal chain · names of fns/primitives that short-circuited on a
     # Refused argument. Newest first. Cleared between top-level RunStmts.
     _refusal_chain: list[str] = field(default_factory=list)
@@ -365,6 +409,30 @@ class Interpreter:
                     return v
         prim = PRIMITIVES[name]
         self._check_runtime_gate(callee_name=name, callee_triple=prim.triple)
+
+        # P1 #7 · fail-closed metering (pre-impl, so a refusal costs no real call).
+        if self.budget_stock is not None and name not in INTROSPECTIVE_PRIMITIVES:
+            cap = self.budget_stock.max_input_chars
+            for arg in (*positional, *named.values()):
+                if isinstance(arg, str) and len(arg) > cap:
+                    self._refusal_chain.append(name)
+                    return Refused(
+                        rule="numen.budget.input",
+                        reason=f"input string of {len(arg)} chars exceeds cap {cap}",
+                        caller=name,
+                    )
+            meters = prim.triple.budget.meters
+            if meters:
+                ok, violations = self.budget_stock.can_afford(meters)
+                if not ok:
+                    self._refusal_chain.append(name)
+                    return Refused(
+                        rule="numen.budget",
+                        reason="budget exhausted — " + " · ".join(violations),
+                        caller=name,
+                    )
+                self.budget_stock.debit(meters)
+
         return prim.impl(*positional, **named)
 
     def _invoke_user(
@@ -422,5 +490,7 @@ class Interpreter:
             )
 
 
-def run_program(checked: CheckedProgram) -> int:
-    return Interpreter(checked).run()
+def run_program(
+    checked: CheckedProgram, budget_stock: "BudgetStock | None" = None
+) -> int:
+    return Interpreter(checked, budget_stock=budget_stock).run()

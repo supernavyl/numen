@@ -7,7 +7,7 @@
 -- destructure for the rule/reason — no exceptions, no crashes.
 
 fn handle_reply(reply: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match reply {
     Refused(r) => concat("oracle refused: ", r),
@@ -19,7 +19,7 @@ fn handle_reply(reply: String) -> String
 fn ask_model() -> String
   needs llm.local & fs.write
   costs gpu_seconds <= 200
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let raw = llm_local(
     "huihui_ai/qwen3.5-abliterated:27b",

@@ -2,7 +2,7 @@
 -- v0.6 · time-typed values + temporal arithmetic + pattern matching.
 
 fn describe_when(dt: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match dt {
     Datetime(iso) => concat("at ", iso),
@@ -13,7 +13,7 @@ fn describe_when(dt: String) -> String
 }
 
 fn run_demo() -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   -- Pattern-match the now constructor.
   let now = time_now();

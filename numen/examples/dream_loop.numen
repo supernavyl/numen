@@ -17,7 +17,7 @@
 -- placeholders (require NOESIS ingestion primitive · v0.9 work).
 
 fn dream_dir(date: String) -> String {
-  concat("/home/supernovyl/.janus/dream/", date)
+  concat("/path/to/.janus/dream/", date)
 }
 
 fn phase_path(date: String, phase: String) -> String {
@@ -27,8 +27,8 @@ fn phase_path(date: String, phase: String) -> String {
 fn phase1_consolidate(date: String) -> String
   needs fs.read & fs.write & llm.local
   costs gpu_seconds <= 200
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   print("P1 · NREM consolidation");
   let brief = llm_local(
@@ -44,7 +44,7 @@ fn phase1_consolidate(date: String) -> String
 fn phase3_autobiography(date: String) -> String
   needs fs.write & llm.local
   costs gpu_seconds <= 200
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print("P3 · autobiography ghostwriter");
   let entry = llm_local(
@@ -60,8 +60,8 @@ fn phase3_autobiography(date: String) -> String
 fn phase4_contrarius(date: String) -> String
   needs fs.write & llm.local
   costs gpu_seconds <= 200
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.6_no_cloud_during_dream @ "30475168"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.6_no_cloud_during_dream @ "304751688b4351bbc289df8addb05b38"
 {
   print("P4 · CONTRARIUS adversarial brief");
   let critique = llm_local(
@@ -77,8 +77,8 @@ fn phase4_contrarius(date: String) -> String
 fn phase7_archive(date: String) -> String
   needs fs.write
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   print("P7 · archive");
   let marker = concat("dream cycle complete for ", date);
@@ -90,9 +90,9 @@ fn phase7_archive(date: String) -> String
 fn run_dream() -> String
   needs fs.read & fs.write & llm.local
   costs gpu_seconds <= 700
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.6_no_cloud_during_dream @ "30475168"
-        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.6_no_cloud_during_dream @ "304751688b4351bbc289df8addb05b38"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   -- Use today's date as the dream-cycle bucket.
   let d = today();

@@ -8,7 +8,7 @@
 --   4. Optionally records and transcribes voice (skipped if no mic in CI)
 
 fn describe_window(w: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match w {
     Window(cls, title, addr) => concat("operator is in ", cls),
@@ -18,7 +18,7 @@ fn describe_window(w: String) -> String
 }
 
 fn handle_clip(c: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match c {
     Refused(_) => "clipboard unavailable",
@@ -29,7 +29,7 @@ fn handle_clip(c: String) -> String
 fn run_demo() -> String
   needs fs.read & proc.spawn
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print("=== sensor demo ===");
   let win = hypr_active_window();

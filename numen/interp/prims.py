@@ -618,10 +618,16 @@ def _prim_kg_read(question: str, max_depth: int = 1) -> str | Refused:
 def _prim_llm_local(model: str, prompt: str, max_tokens: int = 1024) -> str | Refused:
     """Call Ollama generate endpoint. Returns response text or Refused.
 
-    For models that emit a separate `thinking` chain-of-thought field (qwen3+
-    abliterated variants), if `response` is empty we fall back to `thinking`
-    so the operator at least sees what the model produced before the token
-    budget was exhausted.
+    `think: False` at the API top level (Ollama 0.3+) disables Qwen3-family
+    visible reasoning · the `/no_think` prompt prefix the dream-loop has been
+    relying on is the older Qwen-specific token that does NOT reliably
+    suppress thinking on abliterated variants — the response field comes back
+    empty while the model burns the token budget inside the separate
+    `thinking` field. Verified 2026-05-17 against huihui_ai/qwen3.5-abliterated:27b.
+
+    Fallback path: if `response` is still empty for non-Qwen3 thinking models,
+    return the `thinking` content prefixed with a tag so the operator sees
+    something rather than nothing.
     """
     try:
         r = httpx.post(
@@ -630,6 +636,7 @@ def _prim_llm_local(model: str, prompt: str, max_tokens: int = 1024) -> str | Re
                 "model": str(model),
                 "prompt": str(prompt),
                 "stream": False,
+                "think": False,  # disables Qwen3 reasoning mode at the API level
                 "keep_alive": "5m",
                 "options": {"temperature": 0.4, "num_predict": int(max_tokens)},
             },
@@ -820,6 +827,55 @@ def _prim_phase_commit(date: str, phase: str, content: str) -> str | Refused:
         return _refused("dream.phase_commit", f"phase commit failed: {e}")
 
 
+def _prim_maven_verify(claim: str, ctx: str, tmax: int = 3) -> str | Refused:
+    """MAVEN adversarial verification loop · subprocesses to maven.cli.
+
+    Per HARMONY Day-5 integration: replaces single-agent CONTRARIUS at dream
+    Phase P4 with the MAVEN Skeptic-Responder-Researcher-Judge loop
+    (arxiv 2605.07646). Local-only — `Art.6_no_cloud_during_dream` forbids
+    cloud LLM calls in the 02:00-06:30 window, so the cloud-judge flag is
+    intentionally NOT exposed here and the subprocess never receives --cloud.
+
+    Returns the MAVEN verdict text (stdout of `python -m maven.cli run`) or
+    Refused on subprocess failure / non-completion.
+    """
+    import os as _os
+    import subprocess as _sub
+
+    venv_py = Path.home() / "noesis" / ".venv" / "bin" / "python"
+    runtime = Path.home() / ".janus" / "runtime"
+    if not venv_py.exists():
+        return _refused("maven.verify", f"noesis venv python not found at {venv_py}")
+    if not (runtime / "maven").exists():
+        return _refused("maven.verify", f"maven runtime not found at {runtime}/maven")
+
+    cmd = [
+        str(venv_py),
+        "-m",
+        "maven.cli",
+        "run",
+        str(claim),
+        "--ctx",
+        str(ctx),
+        "--tmax",
+        str(int(tmax)),
+    ]
+    env = {**_os.environ, "PYTHONPATH": str(runtime)}
+    try:
+        r = _sub.run(cmd, capture_output=True, text=True, timeout=1800, env=env)
+        # cli.py exit 0 = ACCEPTED/FAST_PATH · exit 1 = EXHAUSTED · both valid completions
+        if r.returncode not in (0, 1):
+            return _refused(
+                "maven.verify",
+                f"maven exit {r.returncode}: {r.stderr.strip()[:200]}",
+            )
+        return r.stdout.strip() or "(maven returned empty stdout)"
+    except _sub.TimeoutExpired:
+        return _refused("maven.verify", "maven timeout >30 min")
+    except (_sub.SubprocessError, OSError) as e:
+        return _refused("maven.verify", f"subprocess failed: {type(e).__name__}: {e}")
+
+
 def _prim_is_refused(x: Any) -> bool:
     """True iff x is a Refused (the Python dataclass) OR Constructor('Refused', ...)."""
     from .runtime import Constructor
@@ -945,6 +1001,14 @@ PRIMITIVES: dict[str, Primitive] = {
         "phase_commit",
         _prim_phase_commit,
         _triple(caps=("fs.write",), budget={"gpu_seconds": 1}),
+    ),
+    "maven_verify": Primitive(
+        "maven_verify",
+        _prim_maven_verify,
+        _triple(
+            caps=("llm.local", "proc.spawn", "fs.write", "kg.read"),
+            budget={"gpu_seconds": 1800},
+        ),
     ),
     # v1.1 string primitives · pure, no caps.
     "substr": Primitive("substr", _prim_substr, _triple()),

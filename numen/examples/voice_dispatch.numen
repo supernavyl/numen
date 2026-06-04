@@ -11,8 +11,8 @@
 fn dispatch(spoken: String) -> String
   needs llm.local & fs.write & kg.write
   costs gpu_seconds <= 220
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b00996dffb74c2a3890a75f8ca25"
 {
   -- Naive: route by first character. Real dispatcher would tokenize verbs.
   -- For demo: any spoken text gets logged + echoed.
@@ -26,8 +26,8 @@ fn dispatch(spoken: String) -> String
 fn run_loop() -> String
   needs voice.in & llm.local & fs.write & kg.write
   costs gpu_seconds <= 260
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b00996dffb74c2a3890a75f8ca25"
 {
   print("=== voice dispatch (5s record) ===");
   -- Record 5 seconds · whisper transcribes

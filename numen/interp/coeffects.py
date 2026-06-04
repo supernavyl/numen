@@ -116,6 +116,17 @@ class Budget:
             out[k] = out.get(k, 0) + v
         return Budget(out)
 
+    def join(self, other: "Budget") -> "Budget":
+        """Alternative composition (e.g. across match arms): per-meter MAX.
+
+        Exactly one branch runs at runtime, so the sound upper bound on a set of
+        alternatives is the per-meter maximum — tighter than `add` (which would
+        over-count by summing branches that never co-execute)."""
+        keys = set(self.meters) | set(other.meters)
+        return Budget(
+            {k: max(self.meters.get(k, 0), other.meters.get(k, 0)) for k in keys}
+        )
+
     def bounded_by(self, ceiling: "Budget") -> tuple[bool, list[str]]:
         """True iff for every meter in self, ceiling has it with ≥ value.
 
@@ -193,6 +204,16 @@ class CoeffectTriple:
         return CoeffectTriple(
             self.caps | other.caps,
             self.budget.add(other.budget),
+            self.fitness | other.fitness,
+        )
+
+    def alt(self, other: "CoeffectTriple") -> "CoeffectTriple":
+        """Alternative composition (branch/match arms): caps + fitness UNION
+        (any branch may run, so the function needs the union of their
+        requirements), budget MAX (only one branch runs)."""
+        return CoeffectTriple(
+            self.caps | other.caps,
+            self.budget.join(other.budget),
             self.fitness | other.fitness,
         )
 

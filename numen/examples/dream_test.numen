@@ -15,7 +15,7 @@ fn artifact_path() -> String {
 fn run_dream_test() -> String
   needs llm.local & fs.write
   costs gpu_seconds <= 200
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print("dream_test: invoking local model…");
   let answer = llm_local(

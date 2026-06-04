@@ -13,8 +13,8 @@
 fn p1_distill(date: String) -> String
   needs llm.local & kg.write & fs.write
   costs gpu_seconds <= 200
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   print("P1 · distillation");
   let summary = llm_local(
@@ -35,8 +35,8 @@ fn p1_distill(date: String) -> String
 fn p3_autobiography(date: String) -> String
   needs llm.local & fs.write
   costs gpu_seconds <= 200
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b00996dffb74c2a3890a75f8ca25"
 {
   print("P3 · autobiography ghostwriter");
   let entry = llm_local(
@@ -57,9 +57,9 @@ fn p3_autobiography(date: String) -> String
 fn run_dream_v09() -> String
   needs llm.local & kg.write & fs.write
   costs gpu_seconds <= 500
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        satisfies Art.7_no_autobiography_outside_state_db @ "c663b009"
-        satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        satisfies Art.7_no_autobiography_outside_state_db @ "c663b00996dffb74c2a3890a75f8ca25"
+        satisfies Art.16_dream_phase_atomicity @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   let d = today();
   match d {

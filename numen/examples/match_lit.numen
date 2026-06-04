@@ -2,7 +2,7 @@
 -- v0.4 · pattern matching against integer literals + wildcard.
 
 fn classify(x: Nat) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match x {
     0 => "zero",
@@ -13,7 +13,7 @@ fn classify(x: Nat) -> String
 }
 
 fn run_demo() -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print(classify(0));
   print(classify(1));

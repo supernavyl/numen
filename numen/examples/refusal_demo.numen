@@ -11,7 +11,7 @@
 fn dangerous_op() -> Nat
   needs llm.cloud
   costs cloud_tokens <= 1000
-  satisfies Art.6_no_cloud_during_dream @ "30475168"
+  satisfies Art.6_no_cloud_during_dream @ "304751688b4351bbc289df8addb05b38"
 {
   42
 }
@@ -19,7 +19,7 @@ fn dangerous_op() -> Nat
 fn safe_wrap() -> Nat
   needs fs.read
   costs cloud_tokens <= 1000
-  satisfies Art.6_no_cloud_during_dream @ "30475168"
+  satisfies Art.6_no_cloud_during_dream @ "304751688b4351bbc289df8addb05b38"
 {
   dangerous_op()
 }

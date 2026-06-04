@@ -14,14 +14,14 @@ fn build_prompt(context: String) -> String {
 }
 
 fn brief_path() -> String {
-  concat("/home/supernovyl/.janus/dream/test/morning-brief-", time_now())
+  concat("/path/to/.janus/dream/test/morning-brief-", time_now())
 }
 
 fn run_brief() -> String
   needs kg.read & llm.cloud & llm.local & fs.write
   costs gpu_seconds <= 240
   costs cloud_tokens <= 2000
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print("morning_brief: asking NOESIS…");
   let context = kg_read("rust ownership and borrow checker idioms", 1);

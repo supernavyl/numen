@@ -5,7 +5,7 @@
 -- systemd timer (e.g. */1 minutes) for active-window timeline reconstruction.
 
 fn describe(w: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match w {
     Window(cls, title, addr) => concat(cls, concat(" :: ", title)),
@@ -17,7 +17,7 @@ fn describe(w: String) -> String
 fn tick() -> String
   needs proc.spawn & kg.write
   costs gpu_seconds <= 2
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let w = hypr_active_window();
   let summary = describe(w);

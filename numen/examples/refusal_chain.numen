@@ -9,7 +9,7 @@
 --      stderr message lists every primitive it traveled through.
 
 fn handle(maybe: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match maybe {
     Refused(r) => concat("got refusal because: ", reason_of(maybe)),
@@ -21,7 +21,7 @@ fn handle(maybe: String) -> String
 fn try_read_with_fallback(path: String) -> String
   needs fs.read
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let raw = fs_read(path);
   -- or_else lets us substitute a value when raw is Refused without crashing
@@ -33,7 +33,7 @@ fn try_read_with_fallback(path: String) -> String
 fn run_demo() -> String
   needs fs.read
   costs gpu_seconds <= 20
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   -- A path that exists
   print(try_read_with_fallback("/tmp/numen-dream-test-2026-05-16T09:08:23+0200"));

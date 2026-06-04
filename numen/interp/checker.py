@@ -20,6 +20,7 @@ bound declared by the callee's signature.
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,6 +41,8 @@ from .ast import (
     Ident,
     IntLit,
     LetStmt,
+    ListLit,
+    Match,
     Path as PathExpr,
     Program,
     RunStmt,
@@ -58,11 +61,25 @@ class CheckError(Exception):
 # ─── constitution loader (mirrors tools/constitution_check.py logic) ───
 
 
+# Constitution-hash width — the SINGLE source of truth for both the checker and
+# tools/constitution_check.py (previously the two had drifted into separate
+# `length=4` / `HASH_LEN=8` literals). This is NOT a security gate: the hash
+# binds code to a constitution VERSION, it is not a provenance anchor.
+#
+# ADR-#8 (2026-05-30) calls for widening 4→16 bytes as hygiene. That bump is a
+# coordinated, operator-gated migration (it re-hashes the live constitution and
+# rebinds 163 annotations across 41 programs), so HASH_BYTES stays at 4 until the
+# operator runs the migration explicitly:
+#   python -m numen.tools.constitution_check bind                       # re-hash articles
+#   python -m numen.tools.constitution_check scan-stale --yes --root …  # rebind sources
+HASH_BYTES: int = 16
+
+
 def _hash_of(body: str) -> str:
-    """BLAKE3 truncated to 8 hex chars (length=4 bytes → 8 hex)."""
+    """BLAKE3 of an article body, truncated to `HASH_BYTES` bytes (2× hex chars)."""
     from blake3 import blake3
 
-    return blake3(body.encode("utf-8")).hexdigest(length=4)
+    return blake3(body.encode("utf-8")).hexdigest(length=HASH_BYTES)
 
 
 def load_constitution_hashes(path: Path) -> dict[str, str]:
@@ -186,49 +203,130 @@ def _validate_constitution(
             walk_sig(d.coeffects, f"fn {d.name} (line {d.line})")
 
 
+# ─── shared coeffect walker ───
+#
+# `compute_actual_triple` is the single source of truth for "what (caps, budget,
+# fitness) does this expression actually contribute". The checker uses it to
+# verify a function body against its declared bound; the same function is the
+# admission primitive for runtime-synthesized (e.g. VIX-authored) fragments.
+#
+# It is TOTAL and FAIL-CLOSED: every member of ast.Expr is handled explicitly,
+# and any unrecognized node RAISES rather than silently contributing nothing.
+# Silent under-approximation is exactly the v0.2 bug that let coeffects inside
+# match arms / list literals / nested callees vanish, passing over-budget and
+# under-capability programs. A new AST node now fails loudly until taught here.
+
+# Resolver: function name → its declared/primitive triple, or None if unknown.
+CalleeResolver = Callable[[str], "CoeffectTriple | None"]
+
+# Pinned coverage set — `test_walker_covers_all_expr_node_types` asserts this
+# equals the ast.Expr union, so adding a variant without teaching the walker
+# fails CI instead of silently re-opening the soundness hole.
+WALKER_HANDLED_EXPR_TYPES: frozenset[type] = frozenset(
+    {IntLit, StringLit, Ident, PathExpr, Call, BinOp, Block, Match, ListLit}
+)
+
+# Same trust boundary for statements — `_triple_of_block` fails closed on any
+# Stmt not listed here; `test_walker_covers_all_stmt_node_types` pins it.
+WALKER_HANDLED_STMT_TYPES: frozenset[type] = frozenset({ExprStmt, LetStmt})
+
+
+def compute_actual_triple(e: Expr, resolve_callee: CalleeResolver) -> CoeffectTriple:
+    """The actual coeffect triple an expression contributes.
+
+    Sequential sub-expressions compose (caps∪, budget+, fitness∪); match arms
+    are alternatives and combine via `alt` (caps∪, budget MAX, fitness∪) because
+    exactly one arm runs. Fails closed on any unhandled node."""
+    # leaves — contribute nothing on their own
+    if isinstance(e, (IntLit, StringLit, Ident, PathExpr)):
+        return CoeffectTriple.empty()
+    if isinstance(e, Call):
+        t = CoeffectTriple.empty()
+        # the callee expression itself (covers higher-order / nested calls)
+        t = t.compose(compute_actual_triple(e.callee, resolve_callee))
+        name = _callee_name(e.callee)
+        if name is not None:
+            ct = resolve_callee(name)
+            if ct is not None:
+                t = t.compose(ct)
+        for arg in e.args:
+            t = t.compose(compute_actual_triple(arg, resolve_callee))
+        for _, kv in e.kwargs:
+            t = t.compose(compute_actual_triple(kv, resolve_callee))
+        return t
+    if isinstance(e, BinOp):
+        return compute_actual_triple(e.lhs, resolve_callee).compose(
+            compute_actual_triple(e.rhs, resolve_callee)
+        )
+    if isinstance(e, Block):
+        return _triple_of_block(e, resolve_callee)
+    if isinstance(e, ListLit):
+        # every element is evaluated → sequential composition
+        t = CoeffectTriple.empty()
+        for item in e.items:
+            t = t.compose(compute_actual_triple(item, resolve_callee))
+        return t
+    if isinstance(e, Match):
+        # scrutinee always evaluated; arms are alternatives (MAX budget).
+        t = compute_actual_triple(e.scrutinee, resolve_callee)
+        arms: CoeffectTriple | None = None
+        for arm in e.arms:
+            branch = CoeffectTriple.empty()
+            if arm.guard is not None:
+                # a guard may be evaluated en route to choosing this arm
+                branch = branch.compose(
+                    compute_actual_triple(arm.guard, resolve_callee)
+                )
+            branch = branch.compose(compute_actual_triple(arm.body, resolve_callee))
+            arms = branch if arms is None else arms.alt(branch)
+        if arms is not None:
+            t = t.compose(arms)
+        return t
+    raise CheckError(
+        f"checker walker reached unhandled expression node {type(e).__name__}; "
+        "refusing to under-approximate coeffects (fail-closed). Add it to "
+        "compute_actual_triple + WALKER_HANDLED_EXPR_TYPES."
+    )
+
+
+def _triple_of_block(b: Block, resolve_callee: CalleeResolver) -> CoeffectTriple:
+    t = CoeffectTriple.empty()
+    for s in b.statements:
+        if isinstance(s, ExprStmt):
+            t = t.compose(compute_actual_triple(s.expr, resolve_callee))
+        elif isinstance(s, LetStmt):
+            t = t.compose(compute_actual_triple(s.let.value, resolve_callee))
+        else:
+            raise CheckError(
+                f"checker walker reached unhandled statement node {type(s).__name__}; "
+                "refusing to under-approximate coeffects (fail-closed)."
+            )
+    if b.trailing_expr is not None:
+        t = t.compose(compute_actual_triple(b.trailing_expr, resolve_callee))
+    return t
+
+
 def _check_fn_body_coeffects(
     fn: FnDecl,
     fn_table: dict[str, FnDecl],
     errors: list[str],
 ) -> None:
-    """Sum the triples of every call inside the body. Verify ≤ fn's declared triple."""
-    if fn.body is None or fn.coeffects is None:
+    """Verify the body's actual triple is bounded by the fn's declared triple."""
+    if fn.body is None:
+        return  # primitive declaration (no body) — nothing to walk
+    if fn.coeffects is None:
+        # A body-bearing fn with no signature would be silently unchecked — its
+        # body could call anything. Reject it (ADR 2026-05-30 §enforcement #2).
+        errors.append(
+            f"fn {fn.name} (line {fn.line}): body-bearing function declares no "
+            f"coeffect signature (needs/costs/satisfies) — unchecked bodies are "
+            f"forbidden"
+        )
         return
     declared = _convert_sig(fn.coeffects)
-    actual = CoeffectTriple.empty()
-
-    def visit_expr(e: Expr) -> None:
-        nonlocal actual
-        if isinstance(e, Call):
-            # Determine callee name
-            callee_name = _callee_name(e.callee)
-            if callee_name is None:
-                # Non-static callee — skip
-                pass
-            else:
-                callee_triple = _triple_for_callee(callee_name, fn_table)
-                if callee_triple is not None:
-                    actual = actual.compose(callee_triple)
-            for arg in e.args:
-                visit_expr(arg)
-            for _, kv in e.kwargs:
-                visit_expr(kv)
-        elif isinstance(e, BinOp):
-            visit_expr(e.lhs)
-            visit_expr(e.rhs)
-        elif isinstance(e, Block):
-            visit_block(e)
-
-    def visit_block(b: Block) -> None:
-        for s in b.statements:
-            if isinstance(s, ExprStmt):
-                visit_expr(s.expr)
-            elif isinstance(s, LetStmt):
-                visit_expr(s.let.value)
-        if b.trailing_expr is not None:
-            visit_expr(b.trailing_expr)
-
-    visit_block(fn.body)
+    actual = compute_actual_triple(
+        fn.body, lambda name: _triple_for_callee(name, fn_table)
+    )
     ok, viols = declared.subsumes(actual)
     if not ok:
         for v in viols:

@@ -34,7 +34,12 @@ import tomli_w
 from blake3 import blake3  # pip install blake3
 
 CONSTITUTION_PATH = Path.home() / ".janus" / "constitution.toml"
-HASH_LEN = 8  # truncate BLAKE3 to 8 hex chars (matches Art.X annotation in spec)
+
+# Hash width is owned by the checker (single source of truth). Mirror it here in
+# HEX chars so this tool and the checker can never drift apart.
+from numen.interp.checker import HASH_BYTES
+
+HASH_HEX = HASH_BYTES * 2  # blake3 hex chars = 2× byte length
 
 
 @dataclass(slots=True)
@@ -47,7 +52,7 @@ class Article:
     @property
     def hash_live(self) -> str:
         """Compute hash from current body."""
-        return blake3(self.body.encode("utf-8")).hexdigest(length=HASH_LEN // 2)
+        return blake3(self.body.encode("utf-8")).hexdigest(length=HASH_BYTES)
 
 
 @dataclass(slots=True)
@@ -63,7 +68,9 @@ class Annotation:
 
 # Match: satisfies Art.X_some_name @ "hash" or satisfies ... & Art.Y @ "hash"
 # Captures: article_id, declared_hash
-ANNOTATION_RE = re.compile(r'(Art\.[A-Za-z0-9][A-Za-z0-9_]*)\s*@\s*"([0-9a-fA-F]{4,16})"')
+ANNOTATION_RE = re.compile(
+    r'(Art\.[A-Za-z0-9][A-Za-z0-9_]*)\s*@\s*"([0-9a-fA-F]{4,64})"'
+)
 
 
 def load_constitution(path: Path = CONSTITUTION_PATH) -> dict[str, Article]:
@@ -87,7 +94,9 @@ def load_constitution(path: Path = CONSTITUTION_PATH) -> dict[str, Article]:
         )
     # Also accept flat keys for back-compat
     for key, val in data.items():
-        if not (isinstance(key, str) and key.startswith("Art.") and isinstance(val, dict)):
+        if not (
+            isinstance(key, str) and key.startswith("Art.") and isinstance(val, dict)
+        ):
             continue
         if key in out:
             continue
@@ -121,7 +130,7 @@ def cmd_bind(args: argparse.Namespace) -> int:
     for full_id, val in article_targets:
         n_articles += 1
         body = val.get("body", "")
-        live = blake3(body.encode("utf-8")).hexdigest(length=HASH_LEN // 2)
+        live = blake3(body.encode("utf-8")).hexdigest(length=HASH_BYTES)
         prior = val.get("hash", "")
         if prior != live:
             val["hash"] = live
@@ -139,14 +148,18 @@ def cmd_bind(args: argparse.Namespace) -> int:
     return 0
 
 
-def find_annotations(root: Path, exts: tuple[str, ...] = (".gr", ".numen")) -> list[Annotation]:
+def find_annotations(
+    root: Path, exts: tuple[str, ...] = (".gr", ".numen")
+) -> list[Annotation]:
     """Walk root directory, scan source files for satisfies-annotations."""
     annotations: list[Annotation] = []
     for path in root.rglob("*"):
         if not path.is_file() or path.suffix not in exts:
             continue
         try:
-            for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for line_no, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), 1
+            ):
                 for match in ANNOTATION_RE.finditer(line):
                     annotations.append(
                         Annotation(
@@ -185,7 +198,9 @@ def cmd_check(args: argparse.Namespace) -> int:
             if args.verbose:
                 print(f"  ⊙ {a.file}:{a.line}  {a.article_id} @ {a.declared_hash}")
         else:
-            print(f"  ✗ {a.file}:{a.line}  {a.article_id} @ {a.declared_hash} STALE (live={live})")
+            print(
+                f"  ✗ {a.file}:{a.line}  {a.article_id} @ {a.declared_hash} STALE (live={live})"
+            )
             n_stale += 1
 
     print(f"\n{n_ok} ok · {n_stale} stale · {n_unknown} unknown article")
@@ -226,7 +241,9 @@ def cmd_scan_stale(args: argparse.Namespace) -> int:
             decision = "y"
         else:
             decision = (
-                input(f"  Function still satisfies new {a.article_id}? [y/N/q] ").strip().lower()
+                input(f"  Function still satisfies new {a.article_id}? [y/N/q] ")
+                .strip()
+                .lower()
             )
         if decision == "q":
             print("\nquit by operator.")
@@ -264,17 +281,25 @@ def main() -> None:
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    p_bind = sub.add_parser("bind", help="compute live hashes for all articles, write back to TOML")
+    p_bind = sub.add_parser(
+        "bind", help="compute live hashes for all articles, write back to TOML"
+    )
     p_bind.set_defaults(func=cmd_bind)
 
-    p_check = sub.add_parser("check", help="verify all source annotations match constitution")
+    p_check = sub.add_parser(
+        "check", help="verify all source annotations match constitution"
+    )
     p_check.add_argument("--root", default=str(Path.home() / "projects/numen"))
     p_check.add_argument("--verbose", "-v", action="store_true")
     p_check.set_defaults(func=cmd_check)
 
-    p_scan = sub.add_parser("scan-stale", help="interactive update of stale annotations")
+    p_scan = sub.add_parser(
+        "scan-stale", help="interactive update of stale annotations"
+    )
     p_scan.add_argument("--root", default=str(Path.home() / "projects/numen"))
-    p_scan.add_argument("--yes", "-y", action="store_true", help="auto-accept all updates")
+    p_scan.add_argument(
+        "--yes", "-y", action="store_true", help="auto-accept all updates"
+    )
     p_scan.set_defaults(func=cmd_scan_stale)
 
     args = p.parse_args()

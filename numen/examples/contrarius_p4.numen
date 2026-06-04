@@ -24,7 +24,7 @@ use ollama { generate_local, Model };
 fn fetch_episodic(window: Window, max_rows: Nat) -> Vec<EpisodicRow>
   needs kg.read
   costs gpu_seconds <= 5
-  satisfies Art.7_no_autobiography_outside_state_db @ "c663b009";
+  satisfies Art.7_no_autobiography_outside_state_db @ "c663b00996dffb74c2a3890a75f8ca25";
 
 -- Local Ollama call. NO llm.cloud capability requested.
 -- Absence of cloud cap satisfies Art.6 by construction.
@@ -36,8 +36,8 @@ fn call_local_llm(model: Model, prompt: String, max_tokens: Nat) -> String
 fn commit_dream_phase(phase: DreamPhase, output: PhaseOutput) -> Allowed<Path> | Refused
   needs fs.write & kg.write
   costs gpu_seconds <= 10
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-        & Art.16_dream_phase_atomicity   @ "0462b5f2";
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+        & Art.16_dream_phase_atomicity   @ "0462b5f2b7afa299cdbfd5c7f828e61e";
 
 -- ─── pure helpers (no coeffect annotation needed) ───
 
@@ -67,10 +67,10 @@ const CONTRARIUS_PROMPTS: String = "
 fn run_phase4_contrarius(ctx: PhaseContext) -> Maybe<Path>
   needs kg.read & llm.local & fs.write & kg.write
   costs gpu_seconds <= 5400
-  satisfies Art.4_dream_loop_sole_writer            @ "87fc2405"
-        & Art.6_no_cloud_during_dream               @ "30475168"
-        & Art.7_no_autobiography_outside_state_db   @ "c663b009"
-        & Art.16_dream_phase_atomicity              @ "0462b5f2"
+  satisfies Art.4_dream_loop_sole_writer            @ "87fc24051a46224fe3aa63451f6389b3"
+        & Art.6_no_cloud_during_dream               @ "304751688b4351bbc289df8addb05b38"
+        & Art.7_no_autobiography_outside_state_db   @ "c663b00996dffb74c2a3890a75f8ca25"
+        & Art.16_dream_phase_atomicity              @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   let yesterday = ctx.window.day_ago(1);
   let rolling   = ctx.window.day_ago(14);

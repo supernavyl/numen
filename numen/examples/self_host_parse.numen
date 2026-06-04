@@ -29,13 +29,13 @@ type Ast = FnDecl(String, Nat) | NoAst;
 -- Returns a list of Tok values for the subset grammar.
 
 fn s_at(s: String, i: Nat) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   or_else(char_at(s, i), "")
 }
 
 fn skip_ws(s: String, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match s_at(s, i) {
     " " => skip_ws(s, i + 1),
@@ -44,7 +44,7 @@ fn skip_ws(s: String, i: Nat) -> Nat
 }
 
 fn scan_int(s: String, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match is_digit(at(s, i)) {
     True  => scan_int(s, i + 1),
@@ -54,7 +54,7 @@ fn scan_int(s: String, i: Nat) -> Nat
 }
 
 fn scan_ident(s: String, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let c = s_at(s, i);
   match is_alpha(c) {
@@ -73,7 +73,7 @@ fn scan_ident(s: String, i: Nat) -> Nat
 
 -- Tokenize one token starting at i, return [end_pos, Tok]
 fn one_token_pair(s: String, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let c = s_at(s, i);
   match is_digit(c) {
@@ -88,7 +88,7 @@ fn one_token_pair(s: String, i: Nat) -> Nat
 }
 
 fn build_tok(s: String, start: Nat, endp: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let c = s_at(s, start);
   let text = substr(s, start, endp);
@@ -105,7 +105,7 @@ fn build_tok(s: String, start: Nat, endp: Nat) -> Nat
 
 -- Recursively tokenize and append into the accumulator list.
 fn tokenize_into(s: String, i: Nat, acc: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let j = skip_ws(s, i);
   match s_at(s, j) {
@@ -123,7 +123,7 @@ fn tokenize_into(s: String, i: Nat, acc: Nat) -> Nat
 -- Returns FnDecl(name, value) or NoAst on mismatch.
 
 fn parse_fn(toks: Nat, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match at_tok(toks, i) {
     TIdent(kw) => match kw {
@@ -135,7 +135,7 @@ fn parse_fn(toks: Nat, i: Nat) -> Nat
 }
 
 fn at_tok(toks: Nat, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   or_else(at(toks, i), TEnd)
 }
@@ -145,7 +145,7 @@ fn at_tok(toks: Nat, i: Nat) -> Nat
 --  carefully avoid colliding with primitive names we need from numen.)
 
 fn parse_after_fn(toks: Nat, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match at_tok(toks, i) {
     TIdent(name) => match at_tok(toks, i + 1) {
@@ -169,7 +169,7 @@ fn parse_after_fn(toks: Nat, i: Nat) -> Nat
 }
 
 fn describe_ast(a: Nat) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match a {
     FnDecl(name, end) => concat("FnDecl(", concat(name, ")")),
@@ -179,7 +179,7 @@ fn describe_ast(a: Nat) -> String
 }
 
 fn run_self_parse() -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print("=== self-host lex + parse ===");
   let src = "fn answer { 42 }";

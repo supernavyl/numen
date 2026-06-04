@@ -4,3 +4,12 @@ __pycache__/
 .venv/
 *.swp
 *.bak
+
+# secrets
+.env
+*.pem
+
+# build junk
+target/
+node_modules/
+dist/

@@ -16,7 +16,7 @@ from pathlib import Path
 NUMEN_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(NUMEN_ROOT))
 
-from numen.interp.checker import check
+from numen.interp.checker import CheckedProgram, check
 from numen.interp.lexer import lex
 from numen.interp.parser import parse
 from numen.interp.runtime import run_program
@@ -112,17 +112,17 @@ def test_check_rejects_exceeded_budget() -> None:
     src = """
 fn small_a() -> Nat
   costs gpu_seconds <= 8
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 { 1 }
 
 fn small_b() -> Nat
   costs gpu_seconds <= 7
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 { 2 }
 
 fn over_budget() -> Nat
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   small_a();
   small_b();
@@ -147,13 +147,13 @@ def test_capability_lattice_subsumption() -> None:
 fn writer() -> Nat
   needs fs.write
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 { 1 }
 
 fn caller() -> Nat
   needs fs
   costs gpu_seconds <= 10
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   writer()
 }
@@ -164,6 +164,240 @@ run caller();
     checked = check(prog)
     assert checked.ok, f"lattice subsumption failed: {checked.errors}"
     print("  ✓ test_capability_lattice_subsumption")
+
+
+def test_check_counts_budget_inside_match_arm() -> None:
+    """Soundness floor: a costly call hidden in a match arm must be counted.
+
+    The pre-fix walker was match-blind — effects in arms re-derived to EMPTY,
+    letting an over-budget function pass. max-over-arms: max(8, 0) = 8 > 5.
+    """
+    src = """
+fn costly_a() -> Nat
+  costs gpu_seconds <= 8
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{ 1 }
+
+fn hides_in_match() -> Nat
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{
+  match 1 {
+    1 => costly_a(),
+    _ => 0
+  }
+}
+
+run hides_in_match();
+"""
+    prog = parse(src, "<match-budget>")
+    checked = check(prog)
+    assert not checked.ok, "match-arm budget (costly_a=8) must exceed declared 5"
+    assert any("budget" in e.lower() for e in checked.errors), (
+        f"errors: {checked.errors}"
+    )
+    print("  ✓ test_check_counts_budget_inside_match_arm")
+
+
+def test_check_takes_max_budget_across_match_arms() -> None:
+    """Across match arms budget is MAX (one arm runs), not SUM.
+
+    Two arms cost 4 and 5; declared bound is 6. max(4,5)=5 ≤ 6 must PASS.
+    A SUM-based walker would wrongly compute 9 > 6 and reject a valid program.
+    """
+    src = """
+fn arm_a() -> Nat
+  costs gpu_seconds <= 4
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{ 1 }
+
+fn arm_b() -> Nat
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{ 2 }
+
+fn picks_one() -> Nat
+  costs gpu_seconds <= 6
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{
+  match 1 {
+    1 => arm_a(),
+    _ => arm_b()
+  }
+}
+
+run picks_one();
+"""
+    prog = parse(src, "<match-max>")
+    checked = check(prog)
+    assert checked.ok, f"max-over-arms should pass (max(4,5)=5 ≤ 6): {checked.errors}"
+    print("  ✓ test_check_takes_max_budget_across_match_arms")
+
+
+def test_check_counts_capability_inside_match_arm() -> None:
+    """A capability required only inside a match arm must be required of the caller."""
+    src = """
+fn needs_cloud() -> Nat
+  needs llm.cloud
+  costs cloud_tokens <= 10
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{ 1 }
+
+fn caps_hidden_in_match() -> Nat
+  costs cloud_tokens <= 10
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{
+  match 1 {
+    1 => needs_cloud(),
+    _ => 0
+  }
+}
+
+run caps_hidden_in_match();
+"""
+    prog = parse(src, "<match-cap>")
+    checked = check(prog)
+    assert not checked.ok, "match-arm capability llm.cloud must be required of caller"
+    assert any("capab" in e.lower() or "llm.cloud" in e for e in checked.errors), (
+        f"errors: {checked.errors}"
+    )
+    print("  ✓ test_check_counts_capability_inside_match_arm")
+
+
+def test_check_counts_budget_inside_list_literal() -> None:
+    """A costly call hidden in a list literal must be counted (walker skipped ListLit)."""
+    src = """
+fn costly_a() -> Nat
+  costs gpu_seconds <= 8
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{ 1 }
+
+fn hides_in_list() -> Nat
+  costs gpu_seconds <= 5
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+{
+  let xs = [costly_a(), 2, 3];
+  0
+}
+
+run hides_in_list();
+"""
+    prog = parse(src, "<list-budget>")
+    checked = check(prog)
+    assert not checked.ok, "list-literal budget (costly_a=8) must exceed declared 5"
+    assert any("budget" in e.lower() for e in checked.errors), (
+        f"errors: {checked.errors}"
+    )
+    print("  ✓ test_check_counts_budget_inside_list_literal")
+
+
+def test_walker_fails_closed_on_unknown_node() -> None:
+    """The shared walker must RAISE on an unrecognized expr node, never silently
+    under-count. Guards against a future AST node re-opening the soundness hole."""
+    try:
+        from numen.interp.checker import CheckError, compute_actual_triple
+    except ImportError:
+        raise AssertionError(
+            "compute_actual_triple not implemented yet (fail-closed walker)"
+        )
+
+    class _AlienExpr:  # deliberately not a member of ast.Expr
+        pass
+
+    try:
+        compute_actual_triple(_AlienExpr(), lambda _name: None)  # type: ignore[arg-type]
+    except CheckError:
+        print("  ✓ test_walker_fails_closed_on_unknown_node")
+        return
+    raise AssertionError("expected CheckError on unknown expr node (fail-closed)")
+
+
+def test_walker_covers_all_expr_node_types() -> None:
+    """CI-pin: the walker must explicitly handle every variant of ast.Expr.
+    Adding a node to the Expr union without teaching the walker fails here."""
+    from typing import get_args
+
+    from numen.interp import ast as _ast
+
+    try:
+        from numen.interp.checker import WALKER_HANDLED_EXPR_TYPES
+    except ImportError:
+        raise AssertionError("WALKER_HANDLED_EXPR_TYPES not defined yet")
+
+    expr_variants = set(get_args(_ast.Expr))
+    missing = expr_variants - set(WALKER_HANDLED_EXPR_TYPES)
+    assert not missing, (
+        f"walker missing Expr variants: {sorted(t.__name__ for t in missing)}"
+    )
+    extra = set(WALKER_HANDLED_EXPR_TYPES) - expr_variants
+    assert not extra, (
+        f"walker lists non-Expr types: {sorted(t.__name__ for t in extra)}"
+    )
+    print("  ✓ test_walker_covers_all_expr_node_types")
+
+
+def test_walker_covers_all_stmt_node_types() -> None:
+    """CI-pin: the block walker must explicitly handle every variant of ast.Stmt."""
+    from typing import get_args
+
+    from numen.interp import ast as _ast
+
+    try:
+        from numen.interp.checker import WALKER_HANDLED_STMT_TYPES
+    except ImportError:
+        raise AssertionError("WALKER_HANDLED_STMT_TYPES not defined yet")
+
+    stmt_variants = set(get_args(_ast.Stmt))
+    missing = stmt_variants - set(WALKER_HANDLED_STMT_TYPES)
+    assert not missing, (
+        f"walker missing Stmt variants: {sorted(t.__name__ for t in missing)}"
+    )
+    print("  ✓ test_walker_covers_all_stmt_node_types")
+
+
+def test_walker_counts_callee_position_calls() -> None:
+    """A call in callee position (higher-order) must have its triple counted —
+    the pre-fix walker visited args/kwargs but never the callee expression."""
+    from numen.interp.ast import Call, Ident
+    from numen.interp.checker import compute_actual_triple
+    from numen.interp.coeffects import Budget, CapSet, CoeffectTriple, Fitness
+
+    inner = CoeffectTriple(
+        CapSet.of("llm.cloud"), Budget.of(cloud_tokens=10), Fitness.empty()
+    )
+
+    def resolve(name: str) -> "CoeffectTriple | None":
+        return inner if name == "inner" else None
+
+    # outer = ( inner() )()  → the callee is itself a Call to `inner`
+    outer = Call(
+        callee=Call(callee=Ident("inner"), args=(), kwargs=()), args=(), kwargs=()
+    )
+    triple = compute_actual_triple(outer, resolve)
+    assert "llm.cloud" in triple.caps.caps, (
+        f"callee-position call not counted: {triple.caps.caps}"
+    )
+    assert triple.budget.meters.get("cloud_tokens") == 10, (
+        f"callee-position budget not counted: {triple.budget.meters}"
+    )
+    print("  ✓ test_walker_counts_callee_position_calls")
+
+
+def test_check_rejects_undeclared_body_fn() -> None:
+    """A body-bearing fn with NO coeffect signature is unchecked and must be
+    rejected (ADR 2026-05-30 #2): an unannotated body could call anything."""
+    src = """
+fn sneaky() -> Nat { 0 }
+
+run sneaky();
+"""
+    prog = parse(src, "<undeclared>")
+    checked = check(prog)
+    assert not checked.ok, "body-bearing fn with no coeffects must be rejected"
+    assert any("coeffect" in e.lower() for e in checked.errors), (
+        f"errors: {checked.errors}"
+    )
+    print("  ✓ test_check_rejects_undeclared_body_fn")
 
 
 def test_run_match_lit() -> None:
@@ -188,7 +422,7 @@ def test_match_nonexhaustive_runtime_error() -> None:
     """Match without a covering arm panics at runtime."""
     src = """
 fn pick(x: Nat) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match x { 0 => "zero" }
 }
@@ -243,7 +477,7 @@ def test_list_literal_and_primitives() -> None:
     """v1.1 · [a,b,c] literal + head/tail/at/list_length."""
     src = """
 fn run_demo() -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let xs = [10, 20, 30, 40];
   print(list_length(xs));
@@ -270,7 +504,7 @@ def test_string_primitives_substr_char_at() -> None:
     """v1.1 · substr/char_at/find_char/is_digit produce correct results."""
     src = """
 fn run_demo() -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print(substr("hello world", 6, 11));
   print(char_at("abc", 2));
@@ -298,7 +532,7 @@ def test_self_host_lexer_proof() -> None:
     """v1.1 · self-host proof · numen recursively scans digit prefix."""
     src = """
 fn scan_digits(s: String, i: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match is_digit(char_at(s, i)) {
     True       => scan_digits(s, i + 1),
@@ -309,7 +543,7 @@ fn scan_digits(s: String, i: Nat) -> Nat
 }
 
 fn run_demo() -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let n = scan_digits("12345abc", 0);
   print(n);
@@ -368,7 +602,7 @@ def test_lsp_completion_lists_primitives() -> None:
     )
 
     p = _subp.run(
-        ["/home/supernovyl/noesis/.venv/bin/python", "-m", "numen.interp.cli", "lsp"],
+        [sys.executable, "-m", "numen.interp.cli", "lsp"],
         input=msgs,
         capture_output=True,
         timeout=15,
@@ -419,7 +653,7 @@ def test_lsp_hover_returns_coeffect_signature() -> None:
         + frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
     )
     p = _subp.run(
-        ["/home/supernovyl/noesis/.venv/bin/python", "-m", "numen.interp.cli", "lsp"],
+        [sys.executable, "-m", "numen.interp.cli", "lsp"],
         input=msgs,
         capture_output=True,
         timeout=15,
@@ -631,7 +865,7 @@ def test_lsp_publishes_diagnostics() -> None:
     exitm = frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
 
     proc = _subp.run(
-        ["/home/supernovyl/noesis/.venv/bin/python", "-m", "numen.interp.cli", "lsp"],
+        [sys.executable, "-m", "numen.interp.cli", "lsp"],
         input=init + initd + opened + exitm,
         capture_output=True,
         timeout=15,
@@ -648,7 +882,7 @@ def test_or_else_handles_refused() -> None:
 fn run_demo() -> String
   needs fs.read
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let r = fs_read("/tmp/numen-not-here-xyz-987");
   let v = or_else(r, "<default>");
@@ -673,7 +907,7 @@ def test_is_refused_and_reason_of() -> None:
 fn run_demo() -> String
   needs fs.read
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let r = fs_read("/tmp/numen-also-not-here-x99");
   match is_refused(r) {
@@ -702,7 +936,7 @@ def test_refusal_chain_propagation_visible() -> None:
     propagation chain (sequence of primitives it passed through)."""
     src = """
 fn helper(s: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   concat("after-helper: ", s)
 }
@@ -710,7 +944,7 @@ fn helper(s: String) -> String
 fn run_demo() -> String
   needs fs.read
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let raw = fs_read("/tmp/numen-this-does-not-exist-q1q1");
   -- Pass it through helper · which calls concat (short-circuit)
@@ -733,7 +967,7 @@ def test_time_now_returns_datetime_ctor() -> None:
     """v0.6 · time_now() returns a Datetime constructor, pattern-matchable."""
     src = """
 fn what_kind(t: String) -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match t {
     Datetime(_) => "dt",
@@ -744,7 +978,7 @@ fn what_kind(t: String) -> String
 }
 
 fn run_demo() -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print(what_kind(time_now()));
   print(what_kind(today()));
@@ -767,7 +1001,7 @@ def test_time_arithmetic_before_after() -> None:
     """Datetime ± Duration yields a Datetime."""
     src = """
 fn run_demo() -> String
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let now = time_now();
   let past = before(now, weeks_ago(1));
@@ -803,7 +1037,7 @@ def test_repl_session_persists_decls() -> None:
     code = s.feed(
         """
         fn add5(x: Nat) -> Nat
-          satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+          satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
         { x + 5 }
         """
     )
@@ -822,13 +1056,13 @@ def test_pattern_var_binding() -> None:
     """A bare lowercase identifier in a pattern binds the matched value."""
     src = """
 fn double(x: Nat) -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   match x { n => n + n }
 }
 
 fn run_demo() -> Nat
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   let r = double(21);
   print(r);
@@ -854,6 +1088,122 @@ def _run_checked(checked):
     return (code, stdout_buf.getvalue(), stderr_buf.getvalue())
 
 
+# ─── P1 #7 · session BudgetStock (pessimistic reserve/debit) + input-char cap ───
+#
+# Honest guarantee (ADR 2026-05-30): bounds the NUMBER and DECLARED-SIZE of
+# metered primitive calls per session. NOT real-consumption metering — a single
+# in-flight opaque LLM call is uncancellable. All refusals below fire PRE-impl,
+# so these tests never touch the network.
+
+
+def _metered_program(needs: str, costs: str, prim_call: str) -> "CheckedProgram":
+    """Parse+check a one-fn program that invokes a budgeted primitive."""
+    src = f"""
+fn ask() -> String
+  needs {needs}
+  costs {costs}
+{{
+  {prim_call}
+}}
+
+run ask();
+"""
+    prog = parse(src, "<metered>")
+    checked = check(prog)
+    assert checked.ok, f"check failed: {checked.errors}"
+    return checked
+
+
+def test_budget_stock_can_afford_and_debit() -> None:
+    from numen.interp.runtime import BudgetStock
+
+    stock = BudgetStock(remaining={"gpu_seconds": 180})
+
+    ok, viol = stock.can_afford({"gpu_seconds": 180})
+    assert ok, f"180 ≤ 180 must afford: {viol}"
+
+    stock.debit({"gpu_seconds": 180})
+    ok2, viol2 = stock.can_afford({"gpu_seconds": 1})
+    assert not ok2, "after debiting to 0, a further 1 must NOT afford"
+    # fail-closed: a meter absent from the stock is treated as 0
+    ok3, _ = stock.can_afford({"cloud_tokens": 1})
+    assert not ok3, "unknown meter must fail-closed (have 0)"
+    print("  ✓ test_budget_stock_can_afford_and_debit")
+
+
+def test_budget_stock_refuses_exhausted_meter() -> None:
+    from numen.interp.runtime import BudgetStock, run_program
+
+    checked = _metered_program(
+        needs="llm.local",
+        costs="gpu_seconds <= 180",
+        prim_call='llm_local("qwen3", "hi")',
+    )
+    stderr_buf = io.StringIO()
+    with redirect_stdout(io.StringIO()), redirect_stderr(stderr_buf):
+        code = run_program(
+            checked, budget_stock=BudgetStock(remaining={"gpu_seconds": 0})
+        )
+    err = stderr_buf.getvalue()
+    assert code == 1, f"exhausted meter must refuse (exit 1), got {code}"
+    assert "numen.budget" in err, f"expected budget refusal, got: {err!r}"
+    print("  ✓ test_budget_stock_refuses_exhausted_meter")
+
+
+def test_budget_stock_cloud_tokens_zero_refuses_llm_cloud() -> None:
+    """Local-only posture: cloud_tokens pinned 0.00 → llm_cloud fail-closed."""
+    from numen.interp.runtime import BudgetStock, run_program
+
+    checked = _metered_program(
+        needs="llm.cloud",
+        costs="cloud_tokens <= 4000",
+        prim_call='llm_cloud("hi")',
+    )
+    stderr_buf = io.StringIO()
+    with redirect_stdout(io.StringIO()), redirect_stderr(stderr_buf):
+        # cloud_tokens absent from stock → fail-closed at zero, no network call
+        code = run_program(
+            checked, budget_stock=BudgetStock(remaining={"gpu_seconds": 999})
+        )
+    err = stderr_buf.getvalue()
+    assert code == 1, f"cloud at 0.00 must refuse, got {code}"
+    assert "numen.budget" in err, f"expected budget refusal, got: {err!r}"
+    print("  ✓ test_budget_stock_cloud_tokens_zero_refuses_llm_cloud")
+
+
+def test_budget_input_char_cap_refuses_oversize_prompt() -> None:
+    """The one honest pre-call bound on opaque input cost."""
+    from numen.interp.runtime import BudgetStock, run_program
+
+    checked = _metered_program(
+        needs="llm.local",
+        costs="gpu_seconds <= 180",
+        prim_call='llm_local("m", "this prompt is far too long for the cap")',
+    )
+    stderr_buf = io.StringIO()
+    with redirect_stdout(io.StringIO()), redirect_stderr(stderr_buf):
+        code = run_program(
+            checked,
+            budget_stock=BudgetStock(remaining={"gpu_seconds": 999}, max_input_chars=5),
+        )
+    err = stderr_buf.getvalue()
+    assert code == 1, f"oversize input must refuse, got {code}"
+    assert "numen.budget.input" in err, f"expected input-cap refusal, got: {err!r}"
+    print("  ✓ test_budget_input_char_cap_refuses_oversize_prompt")
+
+
+def test_metering_off_by_default() -> None:
+    """No stock → metering disabled → hello runs unchanged (no regression)."""
+    from numen.interp.runtime import Interpreter
+
+    code, out, err = _run(EXAMPLES / "hello.numen")
+    assert code == 0, f"hello must still run with metering off: {err}"
+    # the field exists and defaults to None
+    interp = Interpreter(check(parse((EXAMPLES / "hello.numen").read_text(), "h")))
+    assert interp.budget_stock is None, "metering must be opt-in (default None)"
+    print("  ✓ test_metering_off_by_default")
+
+
 def main() -> int:
     tests = [
         test_lex_hello,
@@ -865,6 +1215,15 @@ def main() -> int:
         test_check_rejects_insufficient_caller_cap,
         test_check_rejects_exceeded_budget,
         test_capability_lattice_subsumption,
+        test_check_counts_budget_inside_match_arm,
+        test_check_takes_max_budget_across_match_arms,
+        test_check_counts_capability_inside_match_arm,
+        test_check_counts_budget_inside_list_literal,
+        test_walker_fails_closed_on_unknown_node,
+        test_walker_covers_all_expr_node_types,
+        test_walker_covers_all_stmt_node_types,
+        test_walker_counts_callee_position_calls,
+        test_check_rejects_undeclared_body_fn,
         test_run_match_lit,
         test_run_ctor_demo,
         test_match_nonexhaustive_runtime_error,
@@ -894,6 +1253,11 @@ def main() -> int:
         test_format_date_accepts_date_and_datetime,
         test_per_sensor_prims_refuse_or_return_int,
         test_organism_programs_typecheck,
+        test_budget_stock_can_afford_and_debit,
+        test_budget_stock_refuses_exhausted_meter,
+        test_budget_stock_cloud_tokens_zero_refuses_llm_cloud,
+        test_budget_input_char_cap_refuses_oversize_prompt,
+        test_metering_off_by_default,
     ]
     failed = 0
     for t in tests:

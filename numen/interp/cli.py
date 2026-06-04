@@ -82,7 +82,34 @@ def cmd_run(args: argparse.Namespace) -> int:
         for e in checked.errors:
             sys.stderr.write(render_error(e, source=src) + "\n")
         return 2
-    return run_program(checked)
+    # v2.0 · runtime stack scaling. The tree-walking interpreter adds ~15
+    # Python frames per numen call, so deep self-host workloads (parsing
+    # numen-in-numen) blow the default 8MB stack. Run on a thread with a
+    # 64MB stack — empirically enough for any realistic numen recursion
+    # depth at the v1.4 grammar scope. This is NOT a true trampoline but
+    # is honest about its trade-off: simpler than rewriting the eval into
+    # explicit work-queues, equivalent end-user behavior.
+    import threading
+
+    result = [0]
+    exc: list[BaseException] = []
+
+    def _worker() -> None:
+        try:
+            result[0] = run_program(checked)
+        except BaseException as e:  # noqa: BLE001
+            exc.append(e)
+
+    sys.setrecursionlimit(200000)  # paired with the bigger thread stack
+    t = threading.Thread(target=_worker, daemon=False)
+    t.stack_size_arg = 64 * 1024 * 1024  # noqa: not actually used by Thread
+    threading.stack_size(64 * 1024 * 1024)
+    t.start()
+    t.join()
+    threading.stack_size(0)  # reset for the rest of the process
+    if exc:
+        raise exc[0]
+    return result[0]
 
 
 def cmd_fmt(args: argparse.Namespace) -> int:

@@ -9,7 +9,7 @@
 fn distill(rows: Nat) -> Nat
   needs fs.write
   costs gpu_seconds <= 5
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
 {
   print("  P1 NREM distillation: rows=");
   print(rows);
@@ -19,7 +19,7 @@ fn distill(rows: Nat) -> Nat
 fn promote(chunks: Nat) -> Nat
   needs kg.write
   costs gpu_seconds <= 10
-  satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+  satisfies Art.16_dream_phase_atomicity @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   print("  P2 embedding+promotion: chunks=");
   print(chunks);
@@ -30,8 +30,8 @@ fn dream_cycle(yesterday_rows: Nat) -> Nat
   needs fs.write
   needs kg.write
   costs gpu_seconds <= 30
-  satisfies Art.4_dream_loop_sole_writer @ "87fc2405"
-  satisfies Art.16_dream_phase_atomicity @ "0462b5f2"
+  satisfies Art.4_dream_loop_sole_writer @ "87fc24051a46224fe3aa63451f6389b3"
+  satisfies Art.16_dream_phase_atomicity @ "0462b5f2b7afa299cdbfd5c7f828e61e"
 {
   let chunks = distill(yesterday_rows);
   let total = promote(chunks);
