@@ -21,6 +21,7 @@ from typing import Any, Callable
 import httpx
 
 from .coeffects import Budget, CapSet, CoeffectTriple, Fitness
+from .paths import dream_dir, numen_home, staging_dir, state_db_path
 
 
 # ─── default service endpoints ───
@@ -189,7 +190,7 @@ def _prim_recent_rows(workspace: Any, n: Any) -> str | Refused:
     """Read today's staging file for `workspace` · return last n lines as str.
 
     Convenience over fs_read + lines + tail. Path is fixed to
-    ~/.janus/staging/{workspace}-{today}.jsonl per the v0.9 staging contract.
+    {NUMEN_HOME}/staging/{workspace}-{today}.jsonl per the v0.9 staging contract.
     """
     import datetime as _dt
 
@@ -200,7 +201,7 @@ def _prim_recent_rows(workspace: Any, n: Any) -> str | Refused:
     if count < 0:
         return _refused("staging.recent_rows", f"negative n: {count}")
     today = _dt.date.today().isoformat()
-    path = Path.home() / ".janus" / "staging" / f"{str(workspace)}-{today}.jsonl"
+    path = staging_dir() / f"{str(workspace)}-{today}.jsonl"
     if not path.exists():
         return _refused(
             "staging.recent_rows", f"no staging file for {workspace} today: {path}"
@@ -717,21 +718,21 @@ def _triple(
 
 
 def _prim_noesis_append(workspace: str, text: str) -> str | Refused:
-    """v0.9 · append a staging-log entry under ~/.janus/staging/<workspace>-{date}.jsonl.
+    """v0.9 · append a staging-log entry under {NUMEN_HOME}/staging/<workspace>-{date}.jsonl.
 
     This is the kg.write primitive. Per ADR-004, staging logs are the ONLY
-    daytime writes; promotion to permanent NOESIS happens at dream-cycle P2.
-    The primitive only handles the append; promotion is a separate primitive
-    that the dream-loop invokes.
+    daytime writes; promotion to the permanent knowledge graph happens at
+    dream-cycle P2. The primitive only handles the append; promotion is a
+    separate primitive that the dream-loop invokes.
     """
     import datetime as _dt
     import json as _json
 
     date = _dt.date.today().isoformat()
-    staging_dir = Path.home() / ".janus" / "staging"
+    staging = staging_dir()
     try:
-        staging_dir.mkdir(parents=True, exist_ok=True)
-        target = staging_dir / f"{workspace}-{date}.jsonl"
+        staging.mkdir(parents=True, exist_ok=True)
+        target = staging / f"{workspace}-{date}.jsonl"
         record = {
             "ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
             "workspace": str(workspace),
@@ -745,15 +746,16 @@ def _prim_noesis_append(workspace: str, text: str) -> str | Refused:
 
 
 def _prim_autobiography_append(entry: str) -> str | Refused:
-    """v0.9 · append to ~/.janus/state.db autobiography table.
+    """v0.9 · append to {NUMEN_HOME}/state.db autobiography table.
 
     Implements Art.7 (no autobiography outside state.db) by ALWAYS writing
-    only to the canonical path. The path is hard-coded, not parameterizable.
+    only to the canonical path. The path is fixed by the numen home layout,
+    not parameterizable.
     """
     import datetime as _dt
     import sqlite3 as _sqlite
 
-    db_path = Path.home() / ".janus" / "state.db"
+    db_path = state_db_path()
     try:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = _sqlite.connect(str(db_path))
@@ -784,9 +786,9 @@ def _prim_phase_commit(date: str, phase: str, content: str) -> str | Refused:
     """
     import shutil as _shutil
 
-    dream_dir = Path.home() / ".janus" / "dream" / str(date)
-    tmp_dir = dream_dir / f"{phase}.tmp"
-    committed_dir = dream_dir / f"{phase}.committed"
+    day_dir = dream_dir() / str(date)
+    tmp_dir = day_dir / f"{phase}.tmp"
+    committed_dir = day_dir / f"{phase}.committed"
     try:
         if committed_dir.exists():
             # Already committed today · idempotent re-run is a no-op
@@ -794,7 +796,7 @@ def _prim_phase_commit(date: str, phase: str, content: str) -> str | Refused:
         tmp_dir.mkdir(parents=True, exist_ok=True)
         (tmp_dir / "output.md").write_text(str(content), encoding="utf-8")
         # Append a WAL entry · prior phases' WAL must already exist
-        wal_path = dream_dir / "wal.jsonl"
+        wal_path = day_dir / "wal.jsonl"
         import json as _json
         import datetime as _dt
 
@@ -841,11 +843,16 @@ def _prim_maven_verify(claim: str, ctx: str, tmax: int = 3) -> str | Refused:
     """
     import os as _os
     import subprocess as _sub
+    import sys as _sys
 
-    venv_py = Path.home() / "noesis" / ".venv" / "bin" / "python"
-    runtime = Path.home() / ".janus" / "runtime"
+    # The verifier runs in its own interpreter. Default to the current Python;
+    # override with NUMEN_VERIFIER_PYTHON to point at a dedicated venv.
+    venv_py = Path(
+        _os.environ.get("NUMEN_VERIFIER_PYTHON", _sys.executable)
+    ).expanduser()
+    runtime = numen_home() / "runtime"
     if not venv_py.exists():
-        return _refused("maven.verify", f"noesis venv python not found at {venv_py}")
+        return _refused("maven.verify", f"verifier python not found at {venv_py}")
     if not (runtime / "maven").exists():
         return _refused("maven.verify", f"maven runtime not found at {runtime}/maven")
 

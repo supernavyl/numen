@@ -28,6 +28,7 @@ from .ast import ConstDecl, FnDecl, Program, RunStmt, TypeDecl
 from .checker import CheckedProgram, check, load_constitution_hashes
 from .lexer import LexError, lex
 from .parser import ParseError, parse
+from .paths import constitution_path as default_constitution_path
 from .runtime import Interpreter, Refused
 
 
@@ -139,7 +140,7 @@ def _is_input_complete(buf: str) -> bool:
 
 
 def repl(constitution_path: Path | None = None) -> int:
-    constitution_path = constitution_path or (Path.home() / ".janus/constitution.toml")
+    constitution_path = constitution_path or default_constitution_path()
     session = Session(constitution_path)
     print("numen REPL · v0.5")
     print(f"constitution: {constitution_path}")

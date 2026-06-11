@@ -23,6 +23,7 @@ from .fmt import format_source, fmt_file
 from .lexer import lex, LexError
 from .lsp import serve as lsp_serve
 from .parser import parse, ParseError
+from .paths import constitution_path
 from .repl import repl as run_repl
 from .runtime import run_program
 
@@ -137,7 +138,7 @@ def main() -> None:
     )
     p.add_argument(
         "--constitution",
-        default=str(Path.home() / ".janus/constitution.toml"),
+        default=str(constitution_path()),
         help="path to constitution.toml",
     )
     sub = p.add_subparsers(dest="cmd", required=True)

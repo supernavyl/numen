@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "numen"
+version = "0.9.0"
+description = "A coeffect-typed programming language — capability, budget & fitness effects with refusal-as-a-value"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "supernavyl" }]
+keywords = ["programming-language", "interpreter", "type-system", "coeffects", "lsp", "repl"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Software Development :: Interpreters",
+]
+dependencies = [
+    "tomli; python_version < '3.11'",
+    "tomli_w",
+    "blake3",
+    "httpx",
+    "pymupdf",
+]
+
+[project.scripts]
+numen = "numen.interp.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["numen*"]

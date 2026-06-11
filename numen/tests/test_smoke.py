@@ -1,8 +1,8 @@
 """numen v0.2 smoke tests · self-contained, no external deps beyond stdlib + blake3 + tomli_w.
 
 Run with:
-    cd ~/projects/numen
-    ~/noesis/.venv/bin/python -m numen.tests.test_smoke
+    cd /path/to/numen
+    python -m numen.tests.test_smoke
 """
 
 from __future__ import annotations
