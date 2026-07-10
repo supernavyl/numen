@@ -24,6 +24,13 @@ jobs:
       - name: Install
         run: pip install -e . pytest
 
+      # The checker loads ~/.janus/constitution.toml (see bootstrap.sh);
+      # seed it from the repo so the smoke suite can type-check programs.
+      - name: Seed constitution
+        run: |
+          mkdir -p "$HOME/.janus"
+          cp seed/constitution.toml "$HOME/.janus/constitution.toml"
+
       # test_sensor_demo_runs is deselected: it needs a live Wayland
       # compositor + focused window (operator desktop) and cannot run headless.
       - name: Test
