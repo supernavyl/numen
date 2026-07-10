@@ -1,5 +1,7 @@
 # numen
 
+[![CI](https://github.com/supernavyl/numen/actions/workflows/ci.yml/badge.svg)](https://github.com/supernavyl/numen/actions/workflows/ci.yml)
+
 **A coeffect-typed programming language for a personal AI organism.**
 
 ```
